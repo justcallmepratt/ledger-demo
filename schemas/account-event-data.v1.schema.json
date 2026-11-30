@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ledger-core.example/ledger/account-event-data/v1",
+  "title": "AccountEventData",
+  "description": "The `data` member of dev.justcallmepratt.ledger.account.created.v1 CloudEvents on topic ledger.accounts.v1. Counters are decimal strings in minor units.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "ledger", "code", "name", "flags", "debitsPending", "debitsPosted", "creditsPending", "creditsPosted", "createdAt"],
+  "properties": {
+    "id": { "$ref": "#/$defs/uuid" },
+    "ledger": { "type": "integer", "minimum": 1 },
+    "code": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "flags": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["debitsMustNotExceedCredits", "creditsMustNotExceedDebits", "history", "closed"],
+      "properties": {
+        "debitsMustNotExceedCredits": { "type": "boolean" },
+        "creditsMustNotExceedDebits": { "type": "boolean" },
+        "history": { "type": "boolean" },
+        "closed": { "type": "boolean" }
+      }
+    },
+    "debitsPending": { "$ref": "#/$defs/counter" },
+    "debitsPosted": { "$ref": "#/$defs/counter" },
+    "creditsPending": { "$ref": "#/$defs/counter" },
+    "creditsPosted": { "$ref": "#/$defs/counter" },
+    "createdAt": { "$ref": "#/$defs/timestamp" }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "counter": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 19
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    }
+  }
+}

@@ -10,16 +10,18 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Builds outbox rows holding CloudEvents JSON as specified in docs/API.md. */
+/** Builds outbox rows holding CloudEvents JSON as specified in docs/API.md; {@code data} is schema-checked. */
 @Component
 public class EventFactory {
 
     public static final String SOURCE = "/ledger-core";
 
     private final JsonMapper mapper;
+    private final EventSchemaValidator validator;
 
-    public EventFactory(JsonMapper mapper) {
+    public EventFactory(JsonMapper mapper, EventSchemaValidator validator) {
         this.mapper = mapper;
+        this.validator = validator;
     }
 
     public OutboxMessage accountCreated(Account account, Instant now) {
@@ -34,6 +36,7 @@ public class EventFactory {
     }
 
     private OutboxMessage build(EventType type, UUID subject, Object data, Instant now) {
+        validator.validate(type, data);
         UUID eventId = UUID.randomUUID();
         CloudEvent event = new CloudEvent("1.0", eventId.toString(), SOURCE, type.cloudEventType(), now.toString(),
                 subject.toString(), "application/json", data);

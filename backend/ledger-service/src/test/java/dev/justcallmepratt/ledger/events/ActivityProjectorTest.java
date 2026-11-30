@@ -6,6 +6,7 @@ import dev.justcallmepratt.ledger.domain.Transfer;
 import dev.justcallmepratt.ledger.domain.TransferFlags;
 import dev.justcallmepratt.ledger.persistence.ActivityEntry;
 import dev.justcallmepratt.ledger.persistence.ActivityRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,7 +29,8 @@ class ActivityProjectorTest {
 
     private final ActivityRepository repository = mock(ActivityRepository.class);
     private final ActivityBroadcaster broadcaster = mock(ActivityBroadcaster.class);
-    private final EventFactory factory = new EventFactory(MAPPER);
+    private final EventFactory factory = new EventFactory(MAPPER,
+            new EventSchemaValidator(MAPPER, new SimpleMeterRegistry(), true));
     private ActivityProjector projector;
 
     @BeforeEach
