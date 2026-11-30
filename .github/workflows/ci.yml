@@ -130,3 +130,191 @@ jobs:
       - name: Build
         if: steps.detect.outputs.run == 'true'
         run: pnpm build
+
+  # ── Platform: the compose stack, Keycloak, Grafana and the schema registry end to end ───────
+  platform-stack:
+    name: Platform — OTel, Grafana, Apicurio, Keycloak
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Throwaway value for the CI database container only; nothing else uses it.
+      POSTGRES_PASSWORD: ci-only-throwaway
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate the dashboard and the collector and Prometheus configuration
+        run: |
+          jq -e '.panels | length >= 10' ops/grafana/ledger.json
+          docker run --rm --entrypoint promtool -v "$PWD/ops/prometheus/prometheus.yml:/c/prometheus.yml:ro" \
+            prom/prometheus:v3.15.0 check config /c/prometheus.yml
+          docker run --rm -v "$PWD/ops/otel/collector.yaml:/c/collector.yaml:ro" \
+            otel/opentelemetry-collector-contrib:0.159.0 validate --config=/c/collector.yaml
+          docker compose --profile '*' config --quiet
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: corretto
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ledger-service-jar
+          path: jar
+
+      - name: Start PostgreSQL and Kafka
+        run: docker compose up -d --wait postgres kafka
+
+      - name: Start the observability, registry and auth stacks
+        run: docker compose up -d otel-collector tempo prometheus grafana apicurio schema-init keycloak
+
+      - name: Start ledger-service with the secure profile
+        run: |
+          LEDGER_DB_URL=jdbc:postgresql://localhost:5432/ledger LEDGER_DB_USER=ledger \
+          LEDGER_DB_PASSWORD="$POSTGRES_PASSWORD" \
+            nohup java -jar jar/ledger-service-*.jar --spring.profiles.active=secure > app.log 2>&1 &
+
+      - name: Smoke test
+        env:
+          LEDGER_LOG: ${{ github.workspace }}/app.log
+        run: ops/smoke-test.sh
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=80 otel-collector tempo prometheus grafana apicurio schema-init keycloak || true
+          tail -n 150 app.log || true
+
+  # ── Kubernetes: Helm chart on a kind cluster ───────────────────────────────────────────
+  kubernetes:
+    name: Kubernetes — Helm and kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v5
+        with:
+          version: v3.22.1
+
+      - name: Helm lint and template
+        run: |
+          helm lint deploy/helm/ledger-service --strict -f deploy/kind/values-kind.yaml
+          helm template ledger deploy/helm/ledger-service -f deploy/kind/values-kind.yaml > default.yaml
+          helm template ledger deploy/helm/ledger-service -f deploy/kind/values-kind.yaml \
+            --set autoscaling.enabled=true --set config.springProfiles=secure \
+            --set config.jwtIssuerUri=https://issuer.invalid/realms/ledger \
+            --set config.otlpEndpoint=http://otel-collector:4318 > variant.yaml
+          # the chart refuses to render without a database secret or a JDBC URL
+          if helm template ledger deploy/helm/ledger-service --set config.dbUrl=x --set config.kafkaBootstrap=y 2> err.txt; then
+            echo "::error::chart rendered without database.existingSecret"; exit 1
+          fi
+          grep -q 'database.existingSecret is required' err.txt
+
+      - name: Build the image
+        run: docker build -f backend/Dockerfile -t ledger-service:kind .
+
+      - uses: helm/kind-action@v1
+        with:
+          version: v0.33.0
+          cluster_name: ledger-ci
+
+      - name: Load the image and start PostgreSQL and Kafka
+        run: |
+          kind load docker-image ledger-service:kind --name ledger-ci
+          kubectl apply -f deploy/kind/00-namespace.yaml
+          kubectl apply -f deploy/kind/postgres.yaml -f deploy/kind/kafka.yaml
+          kubectl --namespace ledger rollout status deployment/postgres --timeout=180s
+          kubectl --namespace ledger rollout status deployment/kafka --timeout=240s
+
+      - name: Install the chart
+        run: |
+          helm install ledger deploy/helm/ledger-service --namespace ledger \
+            -f deploy/kind/values-kind.yaml --wait --timeout 6m
+          kubectl --namespace ledger rollout status deployment/ledger-service --timeout=60s
+
+      - name: Check health, the API and the hardening
+        run: |
+          kubectl --namespace ledger port-forward svc/ledger-service 18080:80 > port-forward.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:18080/actuator/health && break || sleep 2; done
+          curl -fsS http://localhost:18080/actuator/health | jq -e '.status == "UP"'
+          curl -fsS http://localhost:18080/actuator/health/readiness | jq -e '.status == "UP"'
+          curl -fsS http://localhost:18080/api/v1/ledgers | jq -e '.[0].id == 840'
+          kubectl --namespace ledger exec deployment/ledger-service -- id -u | grep -qx 10001
+          if kubectl --namespace ledger exec deployment/ledger-service -- touch /app/not-writable; then
+            echo "::error::root filesystem is writable"; exit 1
+          fi
+          kubectl --namespace ledger get pdb ledger-service
+          helm template ledger deploy/helm/ledger-service -f deploy/kind/values-kind.yaml \
+            --set autoscaling.enabled=true | kubectl --namespace ledger apply --dry-run=server -f -
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl --namespace ledger get all || true
+          kubectl --namespace ledger describe pods || true
+          kubectl --namespace ledger logs deployment/ledger-service --tail=150 || true
+          kubectl --namespace ledger logs deployment/kafka --tail=60 || true
+
+  # ── Terraform: format, validate, lint and plan against LocalStack ────────────────────────
+  terraform:
+    name: Terraform — fmt, validate, tflint, plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra/terraform
+    services:
+      # 4.14.0 is the last LocalStack release that needs no account or auth token.
+      localstack:
+        image: localstack/localstack:4.14.0
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: s3,iam,sts,ecr
+        options: >-
+          --health-cmd "curl -fsS http://localhost:4566/_localstack/health"
+          --health-interval 5s --health-timeout 5s --health-retries 24
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.16.7
+          terraform_wrapper: false
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff
+
+      - name: Init and validate
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.65.0
+
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init
+          tflint --format compact
+
+      - name: Plan against LocalStack
+        run: |
+          terraform plan -input=false -lock=false -no-color -out=tfplan | tee plan.txt
+          grep -q '13 to add, 0 to change, 0 to destroy' plan.txt
+
+      - name: Upload the lock file
+        uses: actions/upload-artifact@v7
+        with:
+          name: terraform-lock
+          path: infra/terraform/.terraform.lock.hcl
+          retention-days: 3
+          if-no-files-found: error
