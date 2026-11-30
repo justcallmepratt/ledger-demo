@@ -1,0 +1,50 @@
+name: Bug report
+description: Something behaves differently from docs/ARCHITECTURE.md or docs/API.md
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include secrets, personal data or real account details.
+        For security problems use private vulnerability reporting (see SECURITY.md), not an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Actual behaviour, including any error body or log line.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What should happen, ideally with a link to the rule in ARCHITECTURE.md or API.md.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. docker compose up -d
+        2. POST /api/v1/transfers with ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - backend
+        - web
+        - docs
+        - ci
+        - infra
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: v0.1.0 or a commit SHA
