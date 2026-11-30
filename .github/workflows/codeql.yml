@@ -32,7 +32,9 @@ jobs:
         language: [java-kotlin, javascript-typescript, actions]
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Skip a language cleanly until its code exists (backend and web arrive in later PRs).
       - name: Detect
@@ -55,7 +57,7 @@ jobs:
       # build-mode none: CodeQL extracts Java sources without running Maven.
       - name: Initialize CodeQL
         if: steps.detect.outputs.run == 'true'
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
@@ -63,6 +65,6 @@ jobs:
 
       - name: Analyze
         if: steps.detect.outputs.run == 'true'
-        uses: github/codeql-action/analyze@v4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}

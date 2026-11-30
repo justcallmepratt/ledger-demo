@@ -9,18 +9,39 @@ absent, so docs-only PRs stay green.
 
 | Workflow | Trigger | What it does | Permissions |
 |---|---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | PR, push to `main` | Backend: `mvn verify` (tests, coverage gates, integration tests must run). Web: lint, test, build. Uploads JUnit, JaCoCo and Vitest-summary artifacts on every run | `contents: read` |
-| [`pr-checks.yml`](../.github/workflows/pr-checks.yml) | PR | Conventional-commit title, path labels ([`labeler.yml`](../.github/labeler.yml)), size label, dependency review (fails on high severity), gitleaks secret scan, Markdown link check ([`lychee.toml`](../.github/lychee.toml)) | read; `pull-requests: write` only for the two label jobs |
+| [`ci.yml`](../.github/workflows/ci.yml) | PR, push to `main` | `changes` path filter, then Backend: `mvn verify` (tests, coverage gates, integration tests must run) and Web: lint, test, build, each only when its area changed (always on `main`). Uploads JUnit, JaCoCo and Vitest-summary artifacts. The `CI passed` job aggregates the result | `contents: read` |
+| [`pr-checks.yml`](../.github/workflows/pr-checks.yml) | PR | Conventional-commit title, path labels ([`labeler.yml`](../.github/labeler.yml)), size label, dependency review (fails on high severity), gitleaks secret scan, Markdown link check ([`lychee.toml`](../.github/lychee.toml)), workflow lint (actionlint with shellcheck, yamllint) | read; `pull-requests: write` only for the two label jobs |
 | [`codeql.yml`](../.github/workflows/codeql.yml) | PR, push to `main`, Mondays 08:00 UTC | CodeQL for `java-kotlin`, `javascript-typescript`, `actions` (build mode none) | `security-events: write` |
 | [`test-report.yml`](../.github/workflows/test-report.yml) | after `CI` completes | Posts JUnit results and the JaCoCo and Vitest coverage summaries on the PR | per job, write on checks and PR comments |
 | [`summary.yml`](../.github/workflows/summary.yml) | PR; after CI, PR checks, CodeQL | Job summaries: changed areas, and the result of every check on the commit | read-only |
+| [`scorecard.yml`](../.github/workflows/scorecard.yml) | Tuesdays 07:17 UTC, push to `main`, branch protection changes | OpenSSF Scorecard; SARIF goes to the Security tab and the result is published for a badge | `security-events`, `id-token: write` (this job only) |
 | [`dependabot-auto-merge.yml`](../.github/workflows/dependabot-auto-merge.yml) | PR by Dependabot | Patch and minor: `gh pr merge --auto --squash`, so GitHub merges only after required checks pass. Major: comment and `major-update` label, no merge | `contents`, `pull-requests: write` |
 | [`stale.yml`](../.github/workflows/stale.yml) | daily | Warns after 60 idle days, closes after 7 more. Dependabot, security and release PRs are exempt | `issues`, `pull-requests: write` |
 | [`release.yml`](../.github/workflows/release.yml) | push to `main` | release-please: keeps a `chore: release x.y.z` PR open; merging it updates `CHANGELOG.md`, tags `vX.Y.Z` and creates the GitHub Release, then calls `docker-build.yml` | `contents`, `pull-requests`, `issues: write` |
 | [`docker-build.yml`](../.github/workflows/docker-build.yml) | release (from `release.yml`), manual, PRs touching `backend/` | Builds `backend/Dockerfile`; pushes `ghcr.io/<owner>/ledger-demo/backend:<version>` and `latest` **only for release tags**. PR builds never push | `packages: write` |
 
-Every workflow pins third-party actions to a full commit SHA with a version comment, and
-GitHub-owned `actions/*` to a released major and has a concurrency group. Dependabot keeps the pins current.
+Every workflow pins actions to a full commit SHA with a version comment (the `# vX.Y.Z`
+suffix is what Dependabot updates), sets `timeout-minutes` on every job, has a concurrency
+group, and declares the least `permissions` per job. Review of the pipeline and the
+reasons behind these choices: [CI_CD_REVIEW.md](CI_CD_REVIEW.md).
+
+### Path filters and the `CI passed` check
+
+`ci.yml` runs a `changes` job (path filter) first. A PR that touches only `docs/` skips the
+Backend and Web jobs; a PR that touches `web/` skips the backend. Skipped jobs do not
+block, and the `CI passed` job always runs and fails only when a job it needs failed or
+was cancelled. Branch protection requires that one name, so adding or renaming a CI job
+never needs a settings change: add the job to `needs` of `ci-ok` instead. Pushes to `main`
+always build everything, and a run on `main` is never cancelled by a newer push.
+
+### Dependabot rules
+
+[`dependabot.yml`](../.github/dependabot.yml) groups updates (`actions`, `spring-boot`,
+`angular`, `minor-and-patch`, `compose-images`), waits 3 days (7 for images) before
+proposing a minor or patch, and 90 days before proposing a new major, which is the
+"new majors wait about three months" rule in [AGENTS.md](../AGENTS.md). Major bumps of
+`postgres` and `apache/kafka` are ignored entirely: they are deliberate migrations.
+Patch and minor PRs auto-merge once required checks pass; majors never do.
 
 ### How coverage reporting stays safe
 
@@ -52,15 +73,17 @@ These cannot be set from the repository files. All are under **Settings** on Git
 - Require review from Code Owners.
 - Require status checks to pass before merging, and require branches to be up to date.
   Add these checks, spelled exactly as the job names:
-  - `Backend — Java 21 (Corretto) / Maven`
-  - `Web — Node 22 / pnpm`
+  - `CI passed` (the aggregate of Backend and Web, and of any job added to `ci.yml` later)
   - `PR title (conventional commits)`
   - `Dependency review`
   - `Secret scan (gitleaks)`
   - `Docs links`
+  - `Workflow lint`
   - `Analyze (java-kotlin)`
   - `Analyze (javascript-typescript)`
   - `Analyze (actions)`
+  Do not list `Backend — Java 21 (Corretto) / Maven` or `Web — Node 22 / pnpm` any more:
+  they are skipped when their area is untouched, and `CI passed` already covers them.
 - Require conversation resolution before merging.
 - Require linear history (optional; matches squash-only merging).
 - Block force pushes and deletions.
@@ -69,9 +92,11 @@ These cannot be set from the repository files. All are under **Settings** on Git
   "Do not allow bypassing the above settings" off, or drop the approval requirement until
   a second reviewer exists (the required checks still gate every merge).
 
-Do not require `Label by path`, `PR size label`, the reporting jobs or `Build backend
-image`: they are skipped for Dependabot and fork PRs or only run on some paths.
-A skipped required check counts as passing, but listing path-filtered ones can block PRs.
+Do not require `Label by path`, `PR size label`, `Detect changed areas`, the reporting jobs
+or `Build backend image`: they are skipped for Dependabot and fork PRs or only run on some
+paths. A required check that is skipped counts as passing, but a path-filtered *workflow*
+that never starts leaves its check "expected" forever, which is why `CI passed` lives in
+a workflow that always runs.
 
 **Other settings**
 
@@ -86,6 +111,9 @@ A skipped required check counts as passing, but listing path-filtered ones can b
 - Optional: add a fine-grained token as secret `RELEASE_PLEASE_TOKEN` (contents and pull
   requests write). PRs opened with the default token do not trigger CI, so without it the
   release PR shows no checks; with it they run normally.
+- Optional: **Settings > Rules > Rulesets**: turn on *Require code scanning results*
+  (CodeQL) in place of the three `Analyze` checks, and *Require a merge queue* later (the
+  workflows then need a `merge_group` trigger, see [CI_CD_REVIEW.md](CI_CD_REVIEW.md)).
 - First release: the manifest starts at `0.0.0`, so the first `feat` becomes `v0.1.0`
   (the G4 gate in [PROJECT_PLAN.md](PROJECT_PLAN.md)).
 
@@ -94,5 +122,5 @@ A skipped required check counts as passing, but listing path-filtered ones can b
 ```bash
 cd backend && mvn -B verify
 cd web && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
-pipx run actionlint-py && yamllint -c .yamllint.yml .github   # workflow lint
+actionlint && yamllint -c .yamllint.yml .github   # workflow lint (same as the `Workflow lint` job)
 ```
