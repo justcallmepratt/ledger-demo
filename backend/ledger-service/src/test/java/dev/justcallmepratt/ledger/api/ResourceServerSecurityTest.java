@@ -15,7 +15,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -37,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The {@code secure} profile: 401 without a valid token, 403 with a token that lacks the scope,
- * 200/201 with it. Scopes arrive as {@code SCOPE_*} authorities, as Spring maps the {@code scope} claim.
+ * 200/201 with it. The {@code scope} claim is mapped to {@code SCOPE_*} authorities.
  */
 @WebMvcTest({AccountController.class, TransferController.class, ActivityController.class,
         ReconciliationController.class})
@@ -56,8 +55,8 @@ class ResourceServerSecurityTest {
     private final UUID id = UUID.randomUUID();
 
     private static RequestPostProcessor scope(String... scopes) {
-        return jwt().authorities(java.util.Arrays.stream(scopes)
-                .map(s -> new SimpleGrantedAuthority("SCOPE_" + s)).toList());
+        // the scope claim is what Keycloak sends; Spring maps each entry to a SCOPE_ authority
+        return jwt().jwt(token -> token.claim("scope", String.join(" ", scopes)));
     }
 
     @BeforeEach
