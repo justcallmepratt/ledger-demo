@@ -1,5 +1,15 @@
 import exec from 'k6/execution';
+import { randomBytes } from 'k6/crypto';
 import { SCENARIO_IDS } from './config.js';
+
+// Every random draw comes from k6/crypto (a CSPRNG), never Math.random: the ids must not be
+// predictable and this keeps CodeQL's insecure-randomness rule satisfied. The load shape (account
+// and amount picks) uses the same helper only for that reason; its cost is negligible here.
+/** Uniform float in [0, 1) with 53 random bits. */
+export function random() {
+  const w = new Uint32Array(randomBytes(8));
+  return ((w[0] >>> 11) * 4294967296 + w[1]) / 9007199254740992;
+}
 
 function hex(n, width) {
   return n.toString(16).padStart(width, '0').slice(-width);
@@ -7,7 +17,7 @@ function hex(n, width) {
 
 /** Random 8-hex-digit run prefix: ids from different runs never collide, even on a reused database. */
 export function newRunId() {
-  return hex(Math.floor(Math.random() * 0xffffffff), 8);
+  return hex(Math.floor(random() * 0x100000000), 8);
 }
 
 /**
@@ -25,7 +35,7 @@ export function setupUuid(run, kind, n) {
 }
 
 export function rnd(n) {
-  return Math.floor(Math.random() * n);
+  return Math.floor(random() * n);
 }
 
 export function pick(list) {

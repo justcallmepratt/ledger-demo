@@ -18,8 +18,8 @@ import {
   API, BASE_RATES, ENDPOINTS, FUNDING, HOLD_S, LEDGER, POOL_FREE, POOL_LIMITED, RAMP_S, RATE_SCALE,
   REPLAY_POOL, SCENARIOS, WARMUP_S,
 } from './lib/config.js';
-import { amount, newRunId, pick, pickDistinct, pickPair, rnd, setupUuid, uuid } from './lib/ids.js';
-import { call, must, transfersCreated } from './lib/client.js';
+import { amount, newRunId, pick, pickDistinct, pickPair, random, rnd, setupUuid, uuid } from './lib/ids.js';
+import { call, must } from './lib/client.js';
 import { buildReport } from './lib/report.js';
 
 const reconciliationFailures = new Counter('reconciliation_failures');
@@ -179,7 +179,7 @@ export function two_phase(data) {
   const [debit, credit] = pickPair(data.accounts);
   const pendingId = uuid(data.run, 'two_phase', 0);
   const pendingAmount = 100 + rnd(9900);
-  const leaveOpen = Math.random() < 0.1;
+  const leaveOpen = random() < 0.1;
   const created = call('POST', '/transfers', {
     id: pendingId, debitAccountId: debit, creditAccountId: credit, amount: String(pendingAmount),
     ledger: LEDGER, code: 5, flags: { pending: true }, timeoutSeconds: leaveOpen ? 20 : 3600,
@@ -188,7 +188,7 @@ export function two_phase(data) {
     return;
   }
   const resolveId = uuid(data.run, 'two_phase', 1);
-  const roll = Math.random();
+  const roll = random();
   if (roll < 0.6) {
     call('POST', '/transfers', {
       id: resolveId, pendingId, amount: '0', flags: { postPendingTransfer: true },
@@ -207,7 +207,7 @@ export function two_phase(data) {
 /** Resubmits transfers created in setup: 90 % identical (expect 200), 10 % altered (expect 409). */
 export function idempotent_retries(data) {
   const original = pick(data.replay);
-  if (Math.random() < 0.9) {
+  if (random() < 0.9) {
     call('POST', '/transfers', original, 'transfer_replay', [200], (res) => res.json('id') === original.id);
   } else {
     const changed = Object.assign({}, original, { amount: String(Number(original.amount) + 1) });
@@ -218,7 +218,7 @@ export function idempotent_retries(data) {
 
 /** 50 % GET account, 30 % an account's transfers page, 20 % the pending-transfers list. */
 export function reads(data) {
-  const roll = Math.random();
+  const roll = random();
   if (roll < 0.5) {
     const id = pick(data.accounts);
     call('GET', `/accounts/${id}`, null, 'acct_get', [200], (res) => res.json('id') === id);

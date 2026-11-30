@@ -105,7 +105,7 @@ reconciliation balanced after every run. Authentication and rate limiting (phase
 
 1. Re-run the cumulative A/B on two more runners to close the caveat above. 2. Shorten lock hold time further: fewer
 round trips per leg (batch outbox and history inserts), then measure the 4-vCPU ceiling by raising `RATE_SCALE`.
-3. Batch the activity prune and outbox marking. 4. Pin the k6 version (the workflow uses the latest, 2.4.0 in these runs).
+3. Batch the activity prune and outbox marking. 4. ~~Pin the k6 version~~ done: `K6_VERSION: '2.4.0'` in perf.yml (bump it deliberately; compare only runs on the same version).
 
 ## Run it
 

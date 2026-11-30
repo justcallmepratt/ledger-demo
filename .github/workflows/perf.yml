@@ -33,6 +33,8 @@ permissions:
   contents: read
 
 env:
+  # Exact k6 release used by every job, so runs stay comparable; bump deliberately.
+  K6_VERSION: '2.4.0'
   # Local CI values only. The database and broker live and die inside this job and are not
   # reachable from outside the runner; this is not a real secret.
   LEDGER_DB_NAME: ledger
@@ -194,7 +196,9 @@ jobs:
           echo "::error::application did not become healthy"; tail -n 80 perf-out/app.log; exit 1
 
       - name: Install k6
-        uses: grafana/setup-k6-action@v1
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+        with:
+          k6-version: ${{ env.K6_VERSION }}
 
       - name: Run the k6 scenarios
         id: k6
@@ -347,7 +351,9 @@ jobs:
           (cd /tmp/base-src/backend && mvn -B -ntp -DskipTests package) && cp /tmp/base-src/backend/ledger-service/target/ledger-service-*.jar /tmp/base.jar
           echo "base: $(git -C /tmp/base-src rev-parse --short HEAD)  cand: $(git rev-parse --short HEAD)"
           ls -l /tmp/base.jar /tmp/cand.jar
-      - uses: grafana/setup-k6-action@v1
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+        with:
+          k6-version: ${{ env.K6_VERSION }}
       - name: Run base, cand, cand, base
         env:
           RATE_SCALE: ${{ inputs.rate_scale || '1' }}
