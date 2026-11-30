@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'platform/**']
+    branches: [main]
   pull_request:
 
 concurrency:
@@ -27,8 +27,10 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
+      # The platform stack needs the backend JAR, so a platform change also builds the backend.
+      backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.platform == 'true' }}
       web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+      platform: ${{ github.event_name != 'pull_request' || steps.filter.outputs.platform == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -40,6 +42,14 @@ jobs:
               - '.github/workflows/ci.yml'
             web:
               - 'web/**'
+              - '.github/workflows/ci.yml'
+            platform:
+              - 'backend/**'
+              - 'schemas/**'
+              - 'ops/**'
+              - 'deploy/**'
+              - 'infra/**'
+              - 'docker-compose.yml'
               - '.github/workflows/ci.yml'
 
       # The event payload lets the report workflow find the PR, including for forks. It is
@@ -57,7 +67,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [changes, backend, web]
+    needs: [changes, backend, web, platform-stack, kubernetes, terraform]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -226,7 +236,8 @@ jobs:
   # ── Platform: the compose stack, Keycloak, Grafana and the schema registry end to end ───────
   platform-stack:
     name: Platform — OTel, Grafana, Apicurio, Keycloak
-    needs: backend
+    needs: [changes, backend]
+    if: needs.changes.outputs.platform == 'true' && needs.backend.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -282,6 +293,8 @@ jobs:
   # ── Kubernetes: Helm chart on a kind cluster ───────────────────────────────────────────
   kubernetes:
     name: Kubernetes — Helm and kind
+    needs: changes
+    if: needs.changes.outputs.platform == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -354,6 +367,8 @@ jobs:
   # ── Terraform: format, validate, lint and plan against LocalStack ────────────────────────
   terraform:
     name: Terraform — fmt, validate, tflint, plan
+    needs: changes
+    if: needs.changes.outputs.platform == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
