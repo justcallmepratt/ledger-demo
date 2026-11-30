@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ledger-service.fullname" . }}
+  labels:
+    {{- include "ledger-service.labels" . | nindent 4 }}
+data:
+  LEDGER_DB_URL: {{ required "config.dbUrl is required (JDBC URL without credentials)" .Values.config.dbUrl | quote }}
+  LEDGER_DB_POOL_SIZE: {{ .Values.config.dbPoolSize | quote }}
+  LEDGER_KAFKA_BOOTSTRAP: {{ required "config.kafkaBootstrap is required" .Values.config.kafkaBootstrap | quote }}
+  LEDGER_WEB_ORIGIN: {{ .Values.config.webOrigin | quote }}
+  {{- if .Values.config.springProfiles }}
+  SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfiles | quote }}
+  {{- end }}
+  {{- if .Values.config.otlpEndpoint }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.config.otlpEndpoint | quote }}
+  LEDGER_TRACING_SAMPLING: {{ .Values.config.tracingSampling | quote }}
+  {{- else }}
+  # No collector configured: sample nothing and do not push metrics.
+  LEDGER_TRACING_SAMPLING: "0"
+  MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+  {{- end }}
+  {{- if .Values.config.jwtIssuerUri }}
+  LEDGER_JWT_ISSUER_URI: {{ .Values.config.jwtIssuerUri | quote }}
+  {{- end }}
+  LEDGER_JWT_AUDIENCE: {{ .Values.config.jwtAudience | quote }}

@@ -1,0 +1,5 @@
+ledger-service {{ .Chart.AppVersion }} installed as {{ include "ledger-service.fullname" . }}.
+
+Reach it from your machine:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "ledger-service.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/actuator/health/readiness
