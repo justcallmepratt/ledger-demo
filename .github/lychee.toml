@@ -1,0 +1,12 @@
+# Link checker settings for the "Docs links" job in .github/workflows/pr-checks.yml.
+max_retries = 2
+timeout = 20
+exclude_loopback = true
+exclude_private = true
+# Not links to check: directories that arrive in later PRs, and mail/tel schemes.
+exclude = [
+  '/backend/?$',
+  '/web/?$',
+  '^mailto:',
+  '^tel:',
+]
