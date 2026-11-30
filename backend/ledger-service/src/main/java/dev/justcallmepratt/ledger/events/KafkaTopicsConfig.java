@@ -23,4 +23,10 @@ public class KafkaTopicsConfig {
                                   @Value("${ledger.kafka.replicas:1}") int replicas) {
         return TopicBuilder.name(Topics.ACCOUNTS).partitions(partitions).replicas(replicas).build();
     }
+
+    /** One partition is enough: dead letters are rare and are inspected by hand, not consumed in parallel. */
+    @Bean
+    public NewTopic activityDeadLetterTopic(@Value("${ledger.kafka.replicas:1}") int replicas) {
+        return TopicBuilder.name(Topics.ACTIVITY_DLT).partitions(1).replicas(replicas).build();
+    }
 }
