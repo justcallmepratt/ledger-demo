@@ -31,11 +31,17 @@ public class SecurityConfig {
     static HttpSecurity baseline(HttpSecurity http) throws Exception {
         return http
                 // CSRF protection defends cookie-authenticated browser sessions. This API is
-                // stateless JSON with no cookies or session, so there is nothing for a forged
-                // cross-site request to ride on. Bearer-token authentication keeps it that way.
+                // stateless JSON: no session (STATELESS below), no cookies, no form login or HTTP
+                // basic, and credentials are only ever an Authorization bearer token that a
+                // cross-site request cannot attach. There is nothing for a forged request to ride
+                // on, so CSRF protection does not apply.
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> { })
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
                 .headers(h -> h
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
     }
