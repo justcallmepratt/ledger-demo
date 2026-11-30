@@ -8,16 +8,75 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only superseded PR runs are cancelled. A push to main must always finish, so every
+  # commit on main keeps a complete result (3 main runs were cancelled before this).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Verify only: no deployment, no secrets, read-only token.
 permissions:
   contents: read
 
 jobs:
+  # ── Which areas changed (path filter) ────────────────────────────────────
+  # Jobs are skipped, not removed, so the single required check `CI passed` always
+  # reports. Pushes to main always build everything.
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
+      web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'web/**'
+              - '.github/workflows/ci.yml'
+
+      # The event payload lets the report workflow find the PR, including for forks. It is
+      # uploaded here, not from a build job, so it exists even when a path filter skips them.
+      - name: Upload event file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: event-file
+          path: ${{ github.event_path }}
+          retention-days: 7
+
+  # ── Single required check for branch protection ──────────────────────────
+  # Passes when every job it needs passed or was skipped by the path filter. Require
+  # only this check; new jobs are added to `needs` below, never to branch protection.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [changes, backend, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail unless every needed job succeeded or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) echo "::error::A CI job failed or was cancelled"; exit 1 ;;
+          esac
+
   # ── Backend ──────────────────────────────────────────────────────────────
   backend:
     name: Backend — Java 21 (Corretto) / Maven
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -81,15 +140,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # The event payload lets the report workflow find the PR, including for forks.
-      - name: Upload event file
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: event-file
-          path: ${{ github.event_path }}
-          retention-days: 7
-
       - name: Upload JAR
         if: steps.detect.outputs.run == 'true'
         uses: actions/upload-artifact@v7
@@ -101,6 +151,8 @@ jobs:
   # ── Web ──────────────────────────────────────────────────────────────────
   web:
     name: Web — Node 22 / pnpm
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
