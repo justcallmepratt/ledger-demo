@@ -1,0 +1,53 @@
+name: OpenSSF Scorecard
+
+# Weekly supply-chain health check of this repository (pinned actions, token
+# permissions, branch protection, dependency updates, ...). Results go to the Security
+# tab (code scanning) and, because the repo is public, to the OpenSSF API for the badge.
+on:
+  schedule:
+    # Tuesdays 07:17 UTC
+    - cron: '17 7 * * 2'
+  push:
+    branches: [main]
+  branch_protection_rule:
+  workflow_dispatch:
+
+concurrency:
+  group: scorecard
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Scorecard refuses to publish from forks.
+    if: github.repository == 'justcallmepratt/ledger-demo'
+    permissions:
+      contents: read
+      security-events: write  # upload SARIF to code scanning
+      id-token: write         # publish results with a signed OIDC token
+      actions: read
+      issues: read
+      pull-requests: read
+      checks: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif
+          category: scorecard
