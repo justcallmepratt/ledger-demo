@@ -317,4 +317,5 @@ jobs:
           name: terraform-lock
           path: infra/terraform/.terraform.lock.hcl
           retention-days: 3
+          include-hidden-files: true
           if-no-files-found: error
