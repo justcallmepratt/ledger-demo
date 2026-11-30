@@ -1,0 +1,102 @@
+name: Docker build
+
+# Builds the backend image from backend/Dockerfile (skipped until that file exists).
+#   - pull request touching backend/: build only, nothing is pushed
+#   - release (called by release.yml, or run by hand with a tag): build and push to GHCR
+# Images are never pushed from branches.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to publish, e.g. v0.1.0
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, e.g. v0.1.0 (empty = build only, no push)
+        type: string
+        required: false
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/docker-build.yml'
+
+concurrency:
+  group: docker-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}/backend
+
+jobs:
+  build:
+    name: Build backend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Resolve version
+        id: resolve
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "version=dev" >> "$GITHUB_OUTPUT"
+          elif printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::'$TAG' is not a release tag like v1.2.3"; exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+
+      # Skip cleanly until backend/Dockerfile exists (it arrives with the backend).
+      - name: Detect
+        id: detect
+        run: if [ -f backend/Dockerfile ]; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; echo "::notice::backend/Dockerfile not present; nothing to build"; fi
+
+      - name: Set up Docker Buildx
+        if: steps.detect.outputs.run == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        if: steps.detect.outputs.run == 'true' && steps.resolve.outputs.push == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        if: steps.detect.outputs.run == 'true'
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=${{ steps.resolve.outputs.version }}
+            type=raw,value=latest,enable=${{ steps.resolve.outputs.push == 'true' && !contains(steps.resolve.outputs.version, '-') }}
+
+      - name: Build and push
+        if: steps.detect.outputs.run == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: ${{ steps.resolve.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
