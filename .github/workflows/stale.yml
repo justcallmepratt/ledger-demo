@@ -1,0 +1,36 @@
+name: Stale
+
+# Warns, then closes, issues and PRs with no activity.
+# Dependabot PRs and release PRs are exempt.
+on:
+  schedule:
+    - cron: '39 7 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: stale
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  stale:
+    name: Mark stale issues and pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@v11
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          days-before-stale: 60
+          days-before-close: 7
+          stale-issue-message: 'This issue has had no activity for 60 days. It will be closed in 7 days unless there is an update.'
+          stale-pr-message: 'This pull request has had no activity for 60 days. It will be closed in 7 days unless there is an update.'
+          stale-issue-label: 'no-issue-activity'
+          stale-pr-label: 'no-pr-activity'
+          exempt-issue-labels: 'security,pinned'
+          exempt-pr-labels: 'dependencies,major-update,security,pinned,autorelease: pending'
+          exempt-draft-pr: true

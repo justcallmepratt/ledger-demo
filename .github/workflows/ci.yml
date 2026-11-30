@@ -59,12 +59,35 @@ jobs:
             echo "::error::Some tests were skipped"; exit 1
           fi
 
-      - name: Upload test reports
-        if: failure() && steps.detect.outputs.run == 'true'
+      # Reports are uploaded on every run (pass or fail). The separate "Test report"
+      # workflow reads them and comments on the PR; it never runs PR code.
+      - name: Upload JUnit results
+        if: always() && steps.detect.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: backend-test-reports
-          path: backend/**/target/surefire-reports/
+          name: backend-test-results
+          path: |
+            backend/**/target/surefire-reports/TEST-*.xml
+            backend/**/target/failsafe-reports/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload JaCoCo coverage
+        if: always() && steps.detect.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage
+          path: backend/**/target/site/jacoco*/jacoco.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The event payload lets the report workflow find the PR, including for forks.
+      - name: Upload event file
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: event-file
+          path: ${{ github.event_path }}
           retention-days: 7
 
       - name: Upload JAR
@@ -98,7 +121,7 @@ jobs:
         with:
           node-version: '22'
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.detect.outputs.run == 'true'
         with:
           version: 10
@@ -131,3 +154,20 @@ jobs:
       - name: Build
         if: steps.detect.outputs.run == 'true'
         run: pnpm build
+
+      # Coverage summary for the PR comment. Not a gate: it re-runs the tests with
+      # coverage on and never fails the job. The web project must emit
+      # coverage/coverage-summary.json (Vitest reporter "json-summary").
+      - name: Test coverage summary
+        if: steps.detect.outputs.run == 'true'
+        continue-on-error: true
+        run: pnpm test --coverage --coverage.reporter=json-summary --coverage.reporter=text-summary
+
+      - name: Upload web coverage
+        if: always() && steps.detect.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-coverage
+          path: web/coverage/**/coverage-summary.json
+          if-no-files-found: ignore
+          retention-days: 7

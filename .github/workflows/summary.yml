@@ -1,0 +1,86 @@
+name: Summary
+
+# Writes job summaries (no comments, no labels): which areas a PR touches, and how
+# every check on a commit finished once CI, PR checks or CodeQL complete.
+# The check-results job runs from the default branch only (workflow_run).
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: [CI, PR checks, CodeQL]
+    types: [completed]
+
+concurrency:
+  group: summary-${{ github.event.pull_request.number || github.event.workflow_run.id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changed-areas:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      # Only counts per area are printed, never file names from the PR.
+      - name: Summarize changed areas
+        run: |
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | {path: .filename, add: .additions, del: .deletions}' | jq -s '
+              def area:
+                if test("^backend/") then "backend"
+                elif test("^web/") then "web"
+                elif test("^docs/") or test("\\.md$") then "docs"
+                elif test("^\\.github/") then "ci"
+                elif test("(^|/)(Dockerfile[^/]*|docker-compose[^/]*\\.yml|\\.env\\.example)$") then "infra"
+                else "other" end;
+              group_by(.path | area)
+              | map({area: (.[0].path | area), files: length, add: (map(.add) | add), del: (map(.del) | add)})
+              | sort_by(.area)' > areas.json
+          {
+            echo "### Changed areas"
+            echo
+            echo "| Area | Files | Added | Removed |"
+            echo "|---|---:|---:|---:|"
+            jq -r '.[] | "| \(.area) | \(.files) | +\(.add) | -\(.del) |"' areas.json
+            echo
+            echo "Total: $(jq '[.[].files] | add // 0' areas.json) files, +$(jq '[.[].add] | add // 0' areas.json) / -$(jq '[.[].del] | add // 0' areas.json)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  check-results:
+    name: Check results
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'workflow_run'
+    permissions:
+      contents: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      TRIGGER: ${{ github.event.workflow_run.name }}
+    steps:
+      - name: Summarize check results
+        run: |
+          gh api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | {name, status, conclusion: (.conclusion // "pending")}' | jq -s 'sort_by(.name)' > checks.json
+          {
+            echo "### Check results for ${HEAD_SHA:0:7} (after $TRIGGER)"
+            echo
+            echo "| Check | Status | Result |"
+            echo "|---|---|---|"
+            jq -r '.[] | "| \(.name | gsub("\\|"; "/")) | \(.status) | \(.conclusion) |"' checks.json
+            echo
+            echo "Failing: $(jq '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length' checks.json), pending: $(jq '[.[] | select(.status != "completed")] | length' checks.json), total: $(jq 'length' checks.json)"
+          } >> "$GITHUB_STEP_SUMMARY"

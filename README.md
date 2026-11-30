@@ -40,6 +40,7 @@ flags), re-implemented on PostgreSQL with a transactional outbox to Kafka.
 | [`docs/API.md`](docs/API.md) | HTTP, SSE and Kafka event contract |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Load test (k6), p95 baseline, tuning results, DBA review, phase 2 SLOs |
 | [`perf/`](perf/) | k6 scenarios and run tooling; the `Perf` workflow runs them |
+| [`docs/CI_CD.md`](docs/CI_CD.md) | Workflows, PR tooling, releases and branch-protection settings |
 
 ## Run it locally
 
