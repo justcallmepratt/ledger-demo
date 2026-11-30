@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -63,5 +64,12 @@ public class OutboxRepository {
 
     public long countUnpublished() {
         return jdbc.sql("SELECT count(*) FROM outbox WHERE published_at IS NULL").query(Long.class).single();
+    }
+
+    /** Creation time of the oldest row not yet published; empty when the outbox is drained. */
+    public Optional<Instant> oldestUnpublishedAt() {
+        return jdbc.sql("SELECT created_at FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT 1")
+                .query((rs, n) -> Db.instant(rs, "created_at"))
+                .optional();
     }
 }

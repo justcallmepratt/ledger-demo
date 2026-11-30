@@ -31,6 +31,8 @@
         <jqwik.version>1.9.3</jqwik.version> <!-- verify in CI -->
         <embedded-postgres.version>2.1.0</embedded-postgres.version> <!-- verify in CI -->
         <embedded-postgres-binaries.version>17.5.0</embedded-postgres-binaries.version> <!-- verify in CI -->
+        <!-- JSON Schema validation of outgoing events (Jackson 3 line, 3.0.x) -->
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
     </properties>
 
     <dependencyManagement>
@@ -56,6 +58,11 @@
                 <version>${embedded-postgres-binaries.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.networknt</groupId>
+                <artifactId>json-schema-validator</artifactId>
+                <version>${json-schema-validator.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>

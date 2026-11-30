@@ -52,10 +52,11 @@ public class TransferService {
     private final EventFactory events;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final TransferMetrics metrics;
 
     public TransferService(AccountRepository accounts, TransferRepository transfers,
                            BalanceHistoryRepository history, OutboxRepository outbox, EventFactory events,
-                           PlatformTransactionManager txManager, Clock clock) {
+                           PlatformTransactionManager txManager, Clock clock, TransferMetrics metrics) {
         this.accounts = accounts;
         this.transfers = transfers;
         this.history = history;
@@ -64,6 +65,7 @@ public class TransferService {
         this.tx = new TransactionTemplate(txManager);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     // ------------------------------------------------------------------ writes
@@ -71,6 +73,7 @@ public class TransferService {
     /** A single transfer: must not be {@code linked}. */
     public ItemResult submit(Transfer request) {
         if (request.flags().linked()) {
+            metrics.record(TransferResult.LINKED_NOT_ALLOWED);
             return new ItemResult(0, request.id(), TransferResult.LINKED_NOT_ALLOWED, null,
                     "linked is only allowed in POST /transfers/batch");
         }
@@ -96,6 +99,7 @@ public class TransferService {
                     TransferResult code = k == n - 1 ? TransferResult.LINKED_EVENT_CHAIN_OPEN
                             : TransferResult.LINKED_EVENT_FAILED;
                     results.add(new ItemResult(k, requests.get(k).id(), code, null, null));
+                    metrics.record(code);
                 }
                 break;
             }
@@ -107,16 +111,19 @@ public class TransferService {
 
     private List<ItemResult> runChain(List<Transfer> chain, int offset) {
         Instant now = Times.now(clock);
-        return tx.execute(status -> {
-            List<ItemResult> results = executeChain(chain, offset, now);
+        List<ItemResult> results = tx.execute(status -> {
+            List<ItemResult> chainResults = executeChain(chain, offset, now);
             boolean failed = chain.size() > 1
-                    ? results.stream().anyMatch(r -> !isChainSuccess(r.code()))
-                    : !results.get(0).code().isSuccess();
+                    ? chainResults.stream().anyMatch(r -> !isChainSuccess(r.code()))
+                    : !chainResults.get(0).code().isSuccess();
             if (failed) {
                 status.setRollbackOnly();
             }
-            return results;
+            return chainResults;
         });
+        // Counted after the transaction ended, so an exception that rolled it back counts nothing.
+        results.forEach(r -> metrics.record(r.code()));
+        return results;
     }
 
     private static boolean isChainSuccess(TransferResult code) {
