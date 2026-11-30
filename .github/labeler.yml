@@ -1,0 +1,57 @@
+# Path-based labels applied by .github/workflows/pr-checks.yml (actions/labeler v7).
+# A file can match several labels. Labels are created on first use.
+backend:
+  - changed-files:
+      - any-glob-to-any-file: ['backend/**']
+
+web:
+  - changed-files:
+      - any-glob-to-any-file: ['web/**']
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '*.md', '.github/ISSUE_TEMPLATE/**', '.github/pull_request_template.md']
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/workflows/**'
+          - '.github/labeler.yml'
+          - '.github/lychee.toml'
+          - '.github/dependabot.yml'
+          - '.github/CODEOWNERS'
+          - 'release-please-config.json'
+          - '.release-please-manifest.json'
+          - '.gitleaks.toml'
+          - '.yamllint.yml'
+
+perf:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/jmh/**'
+          - '**/benchmark/**'
+          - '**/benchmarks/**'
+          - '**/*Benchmark*.java'
+          - 'perf/**'
+          - 'load/**'
+          - 'scripts/load/**'
+          - '**/*.k6.js'
+
+infra:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'docker-compose*.yml'
+          - '**/Dockerfile*'
+          - '.dockerignore'
+          - '.env.example'
+          - 'infra/**'
+          - 'deploy/**'
+
+deps:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'backend/pom.xml'
+          - 'backend/**/pom.xml'
+          - 'web/package.json'
+          - 'web/pnpm-lock.yaml'
+          - 'web/pnpm-workspace.yaml'

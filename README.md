@@ -38,6 +38,7 @@ flags), re-implemented on PostgreSQL with a transactional outbox to Kafka.
 | [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) | Delivery plan: phases, gates, sprints |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Design, invariants and decision records |
 | [`docs/API.md`](docs/API.md) | HTTP, SSE and Kafka event contract |
+| [`docs/CI_CD.md`](docs/CI_CD.md) | Workflows, PR tooling, releases and branch-protection settings |
 
 ## Run it locally
 
