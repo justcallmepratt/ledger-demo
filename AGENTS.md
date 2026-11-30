@@ -14,6 +14,10 @@ out of step.
 | `backend/ledger-domain/` | Pure domain model and rules. No Spring, no I/O | Java 21 |
 | `backend/ledger-service/` | The API, persistence, outbox, Kafka, jobs | Spring Boot 4.1.2, Maven |
 | `web/` | Dashboard | Angular (latest major at least 3 months old), pnpm |
+| `schemas/` | JSON Schemas of the Kafka event `data` payloads (contract, bundled in the jar) | JSON Schema 2020-12 |
+| `ops/` | Collector, Tempo, Prometheus, Grafana dashboard, Keycloak realm, registry script, smoke test | YAML, JSON, sh |
+| `deploy/` | Helm chart (`helm/ledger-service`) and kind manifests; image: `backend/Dockerfile` | Helm 3, Kubernetes |
+| `infra/terraform/` | ECR, S3 reports bucket, IAM; LocalStack by default | Terraform 1.16 |
 | `docs/` | Architecture, ADRs, API contract | Markdown |
 
 ## Checks
@@ -25,7 +29,12 @@ CI (`.github/workflows/ci.yml`) runs these. Run the matching set before you comm
 mvn -B verify
 # web/
 pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
+# platform tier, when you touched it (CI runs these too)
+terraform -chdir=infra/terraform fmt -check && helm lint deploy/helm/ledger-service -f deploy/kind/values-kind.yaml
 ```
+
+Changing an event payload means changing `schemas/` and `docs/API.md` in the same commit: tests
+validate every outgoing event against the schema in strict mode.
 
 ## Rules
 
@@ -44,7 +53,9 @@ pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
 - **Tests:** every fix or feature comes with tests. Ledger invariants get property tests.
   Backend coverage gate: 95% instructions on `ledger-domain`, 90% on `ledger-service`.
 - **Secrets:** none in the repo. `.env.example` and `docker-compose.yml` carry variable
-  names only; compose fails fast if a required variable is unset.
+  names only; compose fails fast if the database password is unset. The only literal values
+  allowed are obvious `local-only-*` placeholders for throwaway local stacks (Grafana,
+  Keycloak, kind), listed in SECURITY.md. Never a real credential, never an AWS key.
 - **Time:** store and compare in UTC (`timestamptz`, `Instant`). Inject a `Clock`; never
   call `Instant.now()` directly in business code.
 - **Design:** the web app follows the owner's CP2077 design system (tokens in
