@@ -16,7 +16,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): 
 - Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `revert`.
 - Scopes (optional): `backend`, `web`, `docs`, `ci`, `infra`, `deps`.
 - Breaking change: `feat(api)!: ...` plus a `BREAKING CHANGE:` footer.
-- The PR title is checked and becomes the squash-merge commit, which drives the
+- The subject starts lowercase (`feat: add x`, not `feat: Add x`). The PR title is checked and becomes the squash-merge commit, which drives the
   version bump and `CHANGELOG.md` (see [docs/CI_CD.md](docs/CI_CD.md)).
 
 ## Checks to run before pushing

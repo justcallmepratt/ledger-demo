@@ -19,8 +19,8 @@ absent, so docs-only PRs stay green.
 | [`release.yml`](../.github/workflows/release.yml) | push to `main` | release-please: keeps a `chore: release x.y.z` PR open; merging it updates `CHANGELOG.md`, tags `vX.Y.Z` and creates the GitHub Release, then calls `docker-build.yml` | `contents`, `pull-requests`, `issues: write` |
 | [`docker-build.yml`](../.github/workflows/docker-build.yml) | release (from `release.yml`), manual, PRs touching `backend/` | Builds `backend/Dockerfile`; pushes `ghcr.io/<owner>/ledger-demo/backend:<version>` and `latest` **only for release tags**. PR builds never push | `packages: write` |
 
-Every workflow pins actions to a released major (or a commit SHA where the action has no
-major tag) and has a concurrency group. Dependabot keeps the pins current.
+Every workflow pins third-party actions to a full commit SHA with a version comment, and
+GitHub-owned `actions/*` to a released major and has a concurrency group. Dependabot keeps the pins current.
 
 ### How coverage reporting stays safe
 
@@ -79,7 +79,8 @@ A skipped required check counts as passing, but listing path-filtered ones can b
   enable **Allow auto-merge** and **Automatically delete head branches**.
 - Actions > General > Workflow permissions: read repository contents by default, and tick
   **Allow GitHub Actions to create and approve pull requests** (release-please needs it).
-- Code security: enable dependency graph, Dependabot alerts and private vulnerability
+- Code security: enable **Dependency graph** (Settings > Code security; the `Dependency review`
+  job warns and skips while it is off, and fails PRs that add high-severity vulnerabilities once it is on), Dependabot alerts and private vulnerability
   reporting. Leave CodeQL "default setup" **off**: `codeql.yml` is the advanced setup and
   the two conflict.
 - Optional: add a fine-grained token as secret `RELEASE_PLEASE_TOKEN` (contents and pull
