@@ -63,7 +63,11 @@ These cannot be set from the repository files. All are under **Settings** on Git
   - `Analyze (actions)`
 - Require conversation resolution before merging.
 - Require linear history (optional; matches squash-only merging).
-- Do not allow bypassing the rules; block force pushes and deletions.
+- Block force pushes and deletions.
+- Solo-maintainer caveat: GitHub does not count an author's own approval, so with one
+  required review Prat cannot merge his own PRs unless admins may bypass. Either leave
+  "Do not allow bypassing the above settings" off, or drop the approval requirement until
+  a second reviewer exists (the required checks still gate every merge).
 
 Do not require `Label by path`, `PR size label`, the reporting jobs or `Build backend
 image`: they are skipped for Dependabot and fork PRs or only run on some paths.
