@@ -1,0 +1,68 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Mondays 08:00 UTC
+    - cron: '0 8 * * 1'
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [java-kotlin, javascript-typescript, actions]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Skip a language cleanly until its code exists (backend and web arrive in later PRs).
+      - name: Detect
+        id: detect
+        env:
+          LANGUAGE: ${{ matrix.language }}
+        run: |
+          case "$LANGUAGE" in
+            java-kotlin) marker=backend/pom.xml ;;
+            javascript-typescript) marker=web/package.json ;;
+            *) marker=.github/workflows ;;
+          esac
+          if [ -e "$marker" ]; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          else
+            echo run=false >> "$GITHUB_OUTPUT"
+            echo "::notice::$marker not present; no $LANGUAGE code to analyze"
+          fi
+
+      # build-mode none: CodeQL extracts Java sources without running Maven.
+      - name: Initialize CodeQL
+        if: steps.detect.outputs.run == 'true'
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-and-quality
+
+      - name: Analyze
+        if: steps.detect.outputs.run == 'true'
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

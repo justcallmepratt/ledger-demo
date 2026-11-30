@@ -1,0 +1,178 @@
+name: Test report
+
+# Publishes JUnit results and coverage summaries on pull requests.
+#
+# It runs on workflow_run, in the context of the base repository, so its token can
+# write comments even for fork PRs. That is only safe because it never checks out
+# or executes anything from the PR: it downloads the artifacts that CI uploaded and
+# treats them as untrusted data (XML and JSON parsed by the actions below).
+#
+# Note: GitHub runs a workflow_run workflow only from the default branch, so this
+# starts working once it has been merged to main.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+concurrency:
+  group: test-report-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  backend:
+    name: Backend test and coverage report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]'
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      issues: read
+      pull-requests: write
+
+    steps:
+      - name: Download CI artifacts
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: '{backend-test-results,backend-coverage,event-file}'
+          path: artifacts
+
+      - name: Detect reports
+        id: detect
+        run: |
+          if [ -n "$(find artifacts/backend-test-results -name '*.xml' 2>/dev/null | head -n 1)" ]; then echo tests=true >> "$GITHUB_OUTPUT"; else echo tests=false >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$(find artifacts/backend-coverage -name 'jacoco*.xml' 2>/dev/null | head -n 1)" ]; then echo coverage=true >> "$GITHUB_OUTPUT"; else echo coverage=false >> "$GITHUB_OUTPUT"; fi
+          if [ -f artifacts/event-file/event.json ]; then echo event=true >> "$GITHUB_OUTPUT"; else echo event=false >> "$GITHUB_OUTPUT"; fi
+          echo "::notice::Backend reports present: tests=$(grep -c '^tests=true' "$GITHUB_OUTPUT") coverage=$(grep -c '^coverage=true' "$GITHUB_OUTPUT"); none is fine until the backend exists"
+
+      - name: Publish JUnit results
+        if: steps.detect.outputs.tests == 'true'
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
+        with:
+          commit: ${{ github.event.workflow_run.head_sha }}
+          event_file: ${{ steps.detect.outputs.event == 'true' && 'artifacts/event-file/event.json' || '' }}
+          event_name: ${{ github.event.workflow_run.event }}
+          files: artifacts/backend-test-results/**/*.xml
+          check_name: Backend tests
+          comment_title: Backend tests
+          comment_mode: always
+
+      # The PR number comes from the workflow_run payload (same-repo PRs) or, for
+      # fork PRs, from the PRs GitHub associates with the head commit.
+      - name: Find pull request
+        id: pr
+        if: steps.detect.outputs.coverage == 'true'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            let number = context.payload.workflow_run.pull_requests?.[0]?.number;
+            if (!number) {
+              const { data } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                ...context.repo, commit_sha: context.payload.workflow_run.head_sha,
+              });
+              number = data.find((p) => p.state === 'open')?.number;
+            }
+            if (!Number.isInteger(number)) {
+              core.notice('No open pull request found for this run; skipping the coverage comment.');
+              return;
+            }
+            core.setOutput('number', String(number));
+
+      - name: Comment JaCoCo coverage
+        if: steps.pr.outputs.number != ''
+        uses: madrapps/jacoco-report@e51ce1f46f7f8b5331593f935e59cbaf44b84920 # v1.8.0
+        with:
+          paths: ${{ github.workspace }}/artifacts/backend-coverage/**/jacoco*.xml
+          token: ${{ secrets.GITHUB_TOKEN }}
+          pr-number: ${{ steps.pr.outputs.number }}
+          title: Backend coverage (JaCoCo)
+          update-comment: true
+          # Informational: the real gates (95% domain, 90% service) are enforced by Maven in CI.
+          min-coverage-overall: 90
+          min-coverage-changed-files: 80
+          continue-on-error: true
+
+  web:
+    name: Web coverage report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Download CI artifacts
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: web-coverage
+          path: artifacts
+
+      - name: Comment Vitest coverage
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const find = (dir) => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true })
+              .flatMap((e) => e.isDirectory() ? find(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+            const file = find('artifacts').find((f) => f.endsWith('coverage-summary.json'));
+            if (!file) {
+              core.notice('No web coverage summary uploaded (web/ may not exist yet); nothing to comment.');
+              return;
+            }
+
+            let number = context.payload.workflow_run.pull_requests?.[0]?.number;
+            if (!number) {
+              const { data } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                ...context.repo, commit_sha: context.payload.workflow_run.head_sha,
+              });
+              number = data.find((p) => p.state === 'open')?.number;
+            }
+            if (!Number.isInteger(number)) {
+              core.notice('No open pull request found for this run.');
+              return;
+            }
+
+            // The file is untrusted: keep only numbers, formatted by us.
+            const total = JSON.parse(fs.readFileSync(file, 'utf8')).total ?? {};
+            const pct = (k) => {
+              const v = Number(total[k]?.pct);
+              return Number.isFinite(v) ? `${v.toFixed(2)}%` : 'n/a';
+            };
+            const marker = '<!-- web-coverage-report -->';
+            const body = [
+              marker,
+              '### Web coverage (Vitest)',
+              '',
+              '| Statements | Branches | Functions | Lines |',
+              '|---|---|---|---|',
+              `| ${pct('statements')} | ${pct('branches')} | ${pct('functions')} | ${pct('lines')} |`,
+              '',
+              `Commit ${context.payload.workflow_run.head_sha.slice(0, 7)}`,
+            ].join('\n');
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo, issue_number: number, per_page: 100,
+            });
+            const existing = comments.find((c) => c.user?.type === 'Bot' && c.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: number, body });
+            }

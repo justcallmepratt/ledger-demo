@@ -9,16 +9,16 @@ exact versions are pinned in `pom.xml` and `pnpm-lock.yaml`.
 
 | Layer | Choice | Version policy | Why | Alternatives considered |
 |---|---|---|---|---|
-| Language / runtime | Java 21 LTS, Amazon Corretto | LTS only; move to the next LTS after about 3 months | Owner's core stack; records, pattern matching and virtual threads; `long` with `Math.addExact` for exact money | Kotlin (extra language for no gain here); Java 25 (too new for the rule) |
-| Framework | Spring Boot 4.1.x (4.1.2 pinned) | Stay one minor behind newest until it is about 3 months old (4.2.0 is not adopted yet) | Industry standard in banks; Actuator, Security, Kafka and validation built in | Quarkus, Micronaut (smaller hiring signal); Go (not the owner's stack) |
-| Data store | PostgreSQL 17 | Major line, current minor via the image tag | ACID, row locks (`FOR UPDATE`, `SKIP LOCKED`), `BIGINT`, triggers for immutability | TigerBeetle itself (purpose-built, but the goal is to show the model on a common stack); MySQL |
+| Language / runtime | Java 21 LTS, Amazon Corretto | LTS only; move to the next LTS after about 3 months | Owner's core stack; records, pattern matching and virtual threads; `long` with `Math.addExact` for exact money. Industry-standard (7 of 18 companies confirmed, 11 incl. job signals) | Kotlin (extra language for no gain here); Java 25 LTS (next upgrade target once it is about 3 months old) |
+| Framework | Spring Boot 4.1.x (4.1.2 pinned) | Stay one minor behind newest until it is about 3 months old (4.2.0 is not adopted yet) | Industry-standard (6 of 18 companies incl. job signals; 2 confirmed): Actuator, Security, Kafka and validation built in | Quarkus, Micronaut (smaller hiring signal); Go (not the owner's stack) |
+| Data store | PostgreSQL 17 | Major line, current minor via the image tag | ACID, row locks (`FOR UPDATE`, `SKIP LOCKED`), `BIGINT`, triggers for immutability. Industry-standard (5 of 18 companies incl. job signals; 2 confirmed, with Flyway at Revolut) | TigerBeetle itself (purpose-built, but the goal is to show the model on a common stack); MySQL |
 | Data access | Spring JDBC (`JdbcClient`) and Flyway migrations | Managed by Spring Boot | Explicit, reviewable SQL on the money path; no hidden dirty-checking writes | JPA/Hibernate (hides locking and writes); jOOQ (extra codegen) |
-| Messaging / streaming | Apache Kafka 4.1, KRaft mode, Spring for Apache Kafka | 4.1 line; no ZooKeeper | Durable ordered log; the same topics feed later projects | RabbitMQ (no replayable log); Redpanda (compatible, but Apache Kafka is the reference) |
+| Messaging / streaming | Apache Kafka 4.1, KRaft mode, Spring for Apache Kafka | 4.1 line; no ZooKeeper | Durable ordered log; the same topics feed later projects. Industry-standard (10 of 18 companies incl. job signals; 8 confirmed); dead-letter topic for the activity projector | RabbitMQ (no replayable log); Redpanda (compatible, but Apache Kafka is the reference) |
 | Event format | CloudEvents 1.0, structured JSON; `data` described by JSON Schema 2020-12 in `schemas/`, registered in Apicurio Registry 3.3 | Spec 1.0; schemas versioned `.v1` | Standard envelope with `id` for consumer dedupe; a contract consumers can fetch and CI can enforce. Registry: portfolio choice (Confluent Schema Registry is the more common one, but Apicurio is open source and one small container) | Avro with Confluent Schema Registry; ad-hoc JSON |
 | API style | REST, JSON, RFC 9457 problem details, OpenAPI 3 (springdoc), SSE for the live feed | `/api/v1`; breaking changes need `/v2` | Simple for clients; SSE needs no extra infrastructure | GraphQL (not needed for a transactional API); gRPC; WebSocket |
-| Frontend | Angular 22.x, TypeScript, SCSS, pnpm | Latest major that is at least 3 months old | Owner's core frontend stack; strict typing; `bigint` for money | React (not the owner's stack) |
+| Frontend | Angular 22.x, TypeScript, SCSS, pnpm | Latest major that is at least 3 months old | Owner's core frontend stack; strict typing; `bigint` for money. Portfolio choice (Angular is only an accepted or desired skill at Morgan Stanley and Citi, job signals) | React (the most-confirmed fintech frontend; used in project 3) |
 | AI / ML | None in v1 | n/a | The ledger is deterministic by design. The Kafka topic feeds the fraud-scoring project later | n/a |
-| Testing | JUnit 5, jqwik (property tests), AssertJ, Spring Boot test slices, embedded PostgreSQL (`io.zonky.test:embedded-postgres`), embedded Kafka (`spring-kafka-test`, KRaft); web: unit and component tests plus axe | Managed by Spring Boot where possible | Whole suite runs without Docker; property tests prove ledger invariants | Testcontainers (needs Docker); H2 (not real PostgreSQL behaviour) |
+| Testing | JUnit 5, jqwik (property tests), AssertJ, Spring Boot test slices, embedded PostgreSQL (`io.zonky.test:embedded-postgres`), embedded Kafka (`spring-kafka-test`, KRaft); web: unit and component tests plus axe | Managed by Spring Boot where possible | Whole suite runs without Docker; property tests prove ledger invariants | H2 (not real PostgreSQL behaviour). Testcontainers for Kafka and PostgreSQL integration tests is a planned option where Docker is available (portfolio choice); the embedded suite stays the default |
 | Coverage | JaCoCo gates: 95% instructions on `ledger-domain`, 90% on `ledger-service` | Gates fail the build | Keeps the money path tested | Sonar (more setup than needed) |
 | Build and dependencies | Maven 3.9+ multi-module (`ledger-domain`, `ledger-service`); pnpm for web; Dependabot weekly | Pinned exact versions; grouped update PRs | Owner's standard; reproducible; Spring Boot updates grouped | Gradle; npm or yarn |
 | CI/CD | GitHub Actions: backend job (JDK 21 Corretto, `mvn -B verify`), web job (Node 22, pnpm lint, test, build), platform-stack job (compose stack, Keycloak, Grafana and registry smoke test), kubernetes job (Helm lint/template, kind install), terraform job (fmt, validate, tflint, plan on LocalStack); read-only token; no deployment | Actions pinned to major tags and updated by Dependabot | Free for public repositories; fails if no integration tests ran or any were skipped | GitLab CI, Jenkins |
@@ -74,6 +74,7 @@ balances to prove the books balance.
 - `io.zonky.test:embedded-postgres` and `spring-kafka-test`: Docker-free integration tests.
 - JaCoCo: coverage gates.
 - Angular, RxJS and Angular CLI: dashboard; pnpm for packages.
+- Planned in Sprint 3 platform PR: OpenTelemetry (Java agent or Micrometer bridge), Apicurio or Confluent Schema Registry client, Testcontainers, Keycloak (OAuth2 resource server), kind, Helm, Terraform with LocalStack.
 - ESLint (angular-eslint) and axe: lint and accessibility checks for the web app.
 
 ## 4. Data sources and external APIs
@@ -167,3 +168,27 @@ primary source, [J] job-posting signal only.
 | Terraform | Hiring-market skill ([J] at 5, no confirmed source); AWS is the most-confirmed cloud |
 | Kafka dead-letter topic, schema registry | Recommended practice for Kafka projects; Apicurio over Confluent is a portfolio choice |
 | OAuth2 resource server, Keycloak | Portfolio choice: no company-specific evidence gathered |
+
+## 8. Industry alignment (Nov 2026)
+
+Checked against [INDUSTRY_STACKS.md](INDUSTRY_STACKS.md) (18 finance companies, 51 sources;
+evidence tags: confirmed / job-posting signal / unverified). Counts are "of 18 companies,
+including job signals" unless the text says confirmed. Each choice in the table above is
+tagged "industry-standard (n of 18 companies)" or "portfolio choice".
+
+What changed and why:
+
+- **Schema Registry** (Apicurio or Confluent community, JSON Schema) for `ledger.transfers.v1`
+  and `ledger.accounts.v1`, plus a dead-letter topic for the projector. Kafka is the broadest
+  streaming signal (10 of 18; 8 confirmed).
+- **Platform tier (built in the platform PR):** OpenTelemetry to
+  Prometheus + Grafana (Prometheus-style metrics 6 of 18; OpenTelemetry confirmed at 1,
+  Monzo); `kind` + Helm chart (Kubernetes 12 of 18); Terraform for one LocalStack or AWS
+  free-tier target (5 of 18, job signals only; Capital One itself uses CloudFormation/CDK);
+  Keycloak OAuth2 resource server, which is the phase-2 auth already planned.
+- **Testcontainers** for Kafka and PostgreSQL integration tests is a planned option where
+  Docker is available. The Docker-free embedded suite stays the default.
+- **Java 25 LTS** is now named as the next upgrade target instead of "too new".
+
+Unchanged: Flyway, transactional outbox, CloudEvents, k6. Angular and Keycloak are portfolio
+choices, not market-standard claims.
