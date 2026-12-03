@@ -27,9 +27,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- Versions below are not managed by the Spring Boot BOM. -->
         <jacoco.version>0.8.16</jacoco.version>
-        <springdoc.version>3.2.0</springdoc.version>
-        <jqwik.version>1.9.3</jqwik.version> <!-- verify in CI -->
-        <embedded-postgres.version>2.1.0</embedded-postgres.version> <!-- verify in CI -->
+        <springdoc.version>3.2.1</springdoc.version>
+        <jqwik.version>1.10.2</jqwik.version> <!-- verify in CI -->
+        <embedded-postgres.version>2.2.3</embedded-postgres.version> <!-- verify in CI -->
         <embedded-postgres-binaries.version>17.5.0</embedded-postgres-binaries.version> <!-- verify in CI -->
     </properties>
 
