@@ -165,7 +165,7 @@ jobs:
             -c max_connections=100 \
             -c deadlock_timeout=1s \
             -c log_lock_waits=on
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U "$LEDGER_DB_USER" -d "$LEDGER_DB_NAME" && break
             sleep 1
           done
@@ -175,7 +175,7 @@ jobs:
 
       - name: Start the ledger-service jar (JFR recording on)
         run: |
-          JAR=$(ls backend/ledger-service/target/ledger-service-*.jar | head -1)
+          JAR=$(find backend/ledger-service/target -maxdepth 1 -name 'ledger-service-*.jar' | head -1)
           echo "jar: $JAR"
           export LEDGER_DB_URL="jdbc:postgresql://localhost:5432/${LEDGER_DB_NAME}"
           export LEDGER_DB_USER LEDGER_DB_PASSWORD
@@ -228,16 +228,18 @@ jobs:
           # Independent of k6: the books must balance and no counter may differ from the history.
           curl -fsS --max-time 120 "$BASE_URL/api/v1/reconciliation" > perf-out/reconciliation.json || echo '{}' > perf-out/reconciliation.json
           jq -c '{balanced, accountMismatches: (.accountMismatches | length)}' perf-out/reconciliation.json
-          jq -e '.balanced == true and (.accountMismatches | length) == 0 and all(.ledgers[]; .balanced)' perf-out/reconciliation.json > /dev/null \
-            && echo "reconciliation: PASS" | tee perf-out/reconciliation-verdict.txt \
-            || echo "reconciliation: FAIL" | tee perf-out/reconciliation-verdict.txt
+          if jq -e '.balanced == true and (.accountMismatches | length) == 0 and all(.ledgers[]; .balanced)' perf-out/reconciliation.json > /dev/null; then
+            echo "reconciliation: PASS" | tee perf-out/reconciliation-verdict.txt
+          else
+            echo "reconciliation: FAIL" | tee perf-out/reconciliation-verdict.txt
+          fi
 
       - name: Stop the application and digest the JFR recording
         if: always()
         run: |
           if [ -f perf-out/app.pid ]; then
             kill -TERM "$(cat perf-out/app.pid)" 2>/dev/null || true
-            for i in $(seq 1 60); do kill -0 "$(cat perf-out/app.pid)" 2>/dev/null || break; sleep 1; done
+            for _ in $(seq 1 60); do kill -0 "$(cat perf-out/app.pid)" 2>/dev/null || break; sleep 1; done
           fi
           if [ -f perf-out/ledger.jfr ]; then
             ls -l perf-out/ledger.jfr
@@ -256,7 +258,7 @@ jobs:
           {
             if [ -f perf-out/summary.md ]; then cat perf-out/summary.md; else echo "No k6 summary was produced."; fi
             echo
-            echo "$(cat perf-out/reconciliation-verdict.txt 2>/dev/null)"
+            cat perf-out/reconciliation-verdict.txt 2>/dev/null || true
             echo
             echo "### Host, JVM and PostgreSQL signals"
             echo
