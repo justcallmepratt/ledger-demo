@@ -39,9 +39,11 @@ jobs:
             backend:
               - 'backend/**'
               - '.github/workflows/ci.yml'
+              - 'Makefile'
             web:
               - 'web/**'
               - '.github/workflows/ci.yml'
+              - 'Makefile'
 
       # The event payload lets the report workflow find the PR, including for forks. It is
       # uploaded here, not from a build job, so it exists even when a path filter skips them.
@@ -104,7 +106,8 @@ jobs:
       # embedded Kafka, so no Docker is needed), packaging, and the JaCoCo coverage gates.
       - name: Verify
         if: steps.detect.outputs.run == 'true'
-        run: mvn -B -ntp verify
+        working-directory: .
+        run: make verify-backend
 
       # Integration tests must never be silently skipped: fail if none ran.
       - name: Check integration tests ran
@@ -191,21 +194,11 @@ jobs:
           key: ${{ runner.os }}-pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-
 
-      - name: Install
+      # Install, lint, test and build: the same command people run locally.
+      - name: Verify
         if: steps.detect.outputs.run == 'true'
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        if: steps.detect.outputs.run == 'true'
-        run: pnpm lint
-
-      - name: Test
-        if: steps.detect.outputs.run == 'true'
-        run: pnpm test
-
-      - name: Build
-        if: steps.detect.outputs.run == 'true'
-        run: pnpm build
+        working-directory: .
+        run: make verify-web
 
       # Coverage summary for the PR comment. Not a gate: it re-runs the tests with
       # coverage on and never fails the job. The web project must emit
