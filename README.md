@@ -44,7 +44,7 @@ flags), re-implemented on PostgreSQL with a transactional outbox to Kafka.
 
 ## Run it locally
 
-Prerequisites: Java 21 (Amazon Corretto), Maven 3.9+, Node 22 with pnpm, Docker.
+Prerequisites: Java 21 (Amazon Corretto), Maven 3.9+, Node 24 with pnpm, Docker.
 
 ```bash
 cp .env.example .env            # then set the two passwords to the same local value

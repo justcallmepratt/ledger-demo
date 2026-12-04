@@ -153,7 +153,7 @@ jobs:
 
   # ── Web ──────────────────────────────────────────────────────────────────
   web:
-    name: Web — Node 22 / pnpm
+    name: Web — Node 24 / pnpm
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -174,7 +174,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.detect.outputs.run == 'true'
         with:
-          node-version: '22'
+          node-version: '24'
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.detect.outputs.run == 'true'

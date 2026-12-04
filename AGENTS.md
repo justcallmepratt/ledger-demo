@@ -39,7 +39,7 @@ pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
   state and outbox publish markers.
 - **Commits:** author them as Pratham Sachan with the GitHub no-reply address. One small,
   focused change per branch, branched from `main`. Never push to `main` directly.
-- **Dependencies:** prefer LTS lines (Java 21 Corretto, Spring Boot, Node 22). Non-LTS
+- **Dependencies:** prefer LTS lines (Java 21 Corretto, Spring Boot, Node 24). Non-LTS
   libraries and new majors wait about three months after release. Pin exact versions.
 - **Tests:** every fix or feature comes with tests. Ledger invariants get property tests.
   Backend coverage gate: 95% instructions on `ledger-domain`, 90% on `ledger-service`.

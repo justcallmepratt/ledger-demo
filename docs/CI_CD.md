@@ -82,7 +82,7 @@ These cannot be set from the repository files. All are under **Settings** on Git
   - `Analyze (java-kotlin)`
   - `Analyze (javascript-typescript)`
   - `Analyze (actions)`
-  Do not list `Backend — Java 21 (Corretto) / Maven` or `Web — Node 22 / pnpm` any more:
+  Do not list `Backend — Java 21 (Corretto) / Maven` or `Web — Node 24 / pnpm` any more:
   they are skipped when their area is untouched, and `CI passed` already covers them.
 - Require conversation resolution before merging.
 - Require linear history (optional; matches squash-only merging).

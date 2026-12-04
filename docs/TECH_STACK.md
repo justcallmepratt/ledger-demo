@@ -21,7 +21,7 @@ exact versions are pinned in `pom.xml` and `pnpm-lock.yaml`.
 | Testing | JUnit 5, jqwik (property tests), AssertJ, Spring Boot test slices, embedded PostgreSQL (`io.zonky.test:embedded-postgres`), embedded Kafka (`spring-kafka-test`, KRaft); web: unit and component tests plus axe | Managed by Spring Boot where possible | Whole suite runs without Docker; property tests prove ledger invariants | H2 (not real PostgreSQL behaviour). Testcontainers for Kafka and PostgreSQL integration tests is added where Docker is available (portfolio choice); the embedded suite stays the default |
 | Coverage | JaCoCo gates: 95% instructions on `ledger-domain`, 90% on `ledger-service` | Gates fail the build | Keeps the money path tested | Sonar (more setup than needed) |
 | Build and dependencies | Maven 3.9+ multi-module (`ledger-domain`, `ledger-service`); pnpm for web; Dependabot weekly | Pinned exact versions; grouped update PRs | Owner's standard; reproducible; Spring Boot updates grouped | Gradle; npm or yarn |
-| CI/CD | GitHub Actions: backend job (JDK 21 Corretto, `mvn -B verify`), web job (Node 22, pnpm lint, test, build); read-only token; no deployment | Actions pinned to major tags and updated by Dependabot | Free for public repositories; fails if no integration tests ran or any were skipped | GitLab CI, Jenkins |
+| CI/CD | GitHub Actions: backend job (JDK 21 Corretto, `mvn -B verify`), web job (Node 24, pnpm lint, test, build); read-only token; no deployment | Actions pinned to major tags and updated by Dependabot | Free for public repositories; fails if no integration tests ran or any were skipped | GitLab CI, Jenkins |
 | Observability | Spring Boot Actuator, Micrometer, OpenTelemetry (traces and metrics) to Prometheus + Grafana, structured logs | Managed by Spring Boot | Gauge `ledger.reconciliation.mismatches`; health for compose. Prometheus/Grafana industry-standard (6 of 18 companies incl. job signals; 4 confirmed); OpenTelemetry confirmed at 1 of 18 (Monzo). OpenTelemetry and Grafana are planned in Sprint 3 platform PR | Datadog or Splunk (paid; mentioned only) |
 | Local dev | Docker Compose: `postgres:17-alpine`, `apache/kafka:4.1.0`, optional Kafka UI (`tools` profile); ports bound to 127.0.0.1; passwords from `.env` | Image tags pinned | One command for infrastructure; compose fails if a password is unset | Running PostgreSQL and Kafka natively |
 | Deployment target (phase 2) | A small container host (for example a single VM or a managed container service) behind TLS, with managed PostgreSQL and a managed or single-node Kafka | Decided at phase 2 | Public demo only after OAuth2/JWT and rate limiting exist | Multi-region cloud (more than a demo needs) |
@@ -112,7 +112,7 @@ None. `ledger-core` calls no third-party APIs and uses no paid services.
 
 ## 6. Local setup
 
-Prerequisites: Java 21 (Amazon Corretto), Maven 3.9+, Node 22, pnpm, Docker.
+Prerequisites: Java 21 (Amazon Corretto), Maven 3.9+, Node 24, pnpm, Docker.
 
 ```bash
 cp .env.example .env            # set the two passwords to the same local value
