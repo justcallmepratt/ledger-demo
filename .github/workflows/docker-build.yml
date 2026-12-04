@@ -21,6 +21,7 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'schemas/**'
       - '.github/workflows/docker-build.yml'
 
 concurrency:
@@ -47,8 +48,11 @@ jobs:
         id: resolve
         env:
           TAG: ${{ inputs.tag }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if [ -z "$TAG" ]; then
+          # Pull requests (and manual runs without a tag) only build; the tag is validated, and the
+          # image pushed, solely when a release tag was supplied.
+          if [ "$EVENT" = "pull_request" ] || [ -z "$TAG" ]; then
             echo "push=false" >> "$GITHUB_OUTPUT"
             echo "version=dev" >> "$GITHUB_OUTPUT"
           elif printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
@@ -93,8 +97,9 @@ jobs:
         if: steps.detect.outputs.run == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
+          # The Dockerfile copies backend/ and schemas/, so the context is the repository root.
+          context: .
+          file: backend/Dockerfile
           push: ${{ steps.resolve.outputs.push == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -1,0 +1,107 @@
+# Defaults for ledger-service. Nothing secret lives here: the database credentials come from an
+# existing Secret that you create (see database.existingSecret).
+
+replicaCount: 2
+
+image:
+  repository: ledger-service
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/path: /actuator/prometheus
+  prometheus.io/port: "8080"
+
+service:
+  type: ClusterIP
+  port: 80
+
+# Becomes the ConfigMap; every key maps to an environment variable of the application.
+config:
+  # Spring profiles, e.g. "secure" to require OAuth2 JWTs.
+  springProfiles: ""
+  # PostgreSQL JDBC URL (host, port and database only; the credentials come from the Secret).
+  dbUrl: ""
+  dbPoolSize: 20
+  kafkaBootstrap: ""
+  webOrigin: "http://localhost:4200"
+  # OTLP/HTTP base URL of an OpenTelemetry Collector, e.g. http://otel-collector:4318.
+  # Empty switches trace and metric export off.
+  otlpEndpoint: ""
+  tracingSampling: "0.1"
+  # Only used with the `secure` profile.
+  jwtIssuerUri: ""
+  jwtAudience: "ledger-api"
+
+database:
+  # Name of a Secret holding the database user and password. Required.
+  existingSecret: ""
+  usernameKey: username
+  passwordKey: password
+
+extraEnv: []
+
+containerPort: 8080
+
+# Actuator health groups of the application (management.endpoint.health.group.*).
+probes:
+  startup:
+    path: /actuator/health/liveness
+    periodSeconds: 5
+    failureThreshold: 36
+  liveness:
+    path: /actuator/health/liveness
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    path: /actuator/health/readiness
+    periodSeconds: 10
+    failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 768Mi
+
+# Off by default; needs a metrics server in the cluster.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+# Voluntary disruptions (node drains) may take down at most this many pods at a time.
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

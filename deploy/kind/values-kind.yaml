@@ -1,0 +1,28 @@
+# Chart values for the kind cluster set up by deploy/kind/*.yaml (used by CI and by hand).
+#   kind create cluster --name ledger
+#   docker build -f backend/Dockerfile -t ledger-service:kind .
+#   kind load docker-image ledger-service:kind --name ledger
+#   kubectl apply -f deploy/kind/00-namespace.yaml -f deploy/kind/postgres.yaml -f deploy/kind/kafka.yaml
+#   helm install ledger deploy/helm/ledger-service -n ledger -f deploy/kind/values-kind.yaml
+fullnameOverride: ledger-service
+replicaCount: 1
+
+image:
+  repository: ledger-service
+  tag: kind
+  pullPolicy: Never   # the image is loaded into the node, never pulled
+
+config:
+  dbUrl: jdbc:postgresql://postgres:5432/ledger
+  kafkaBootstrap: kafka:9092
+  dbPoolSize: 10
+
+database:
+  existingSecret: ledger-db
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 768Mi

@@ -1,0 +1,11 @@
+.git
+.github
+**/target
+web
+docs
+deploy
+infra
+ops
+.env
+.env.*
+**/*.md

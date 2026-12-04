@@ -23,7 +23,8 @@ import java.util.UUID;
  * Base for integration tests: the full application on a real (embedded) PostgreSQL that is
  * started once per JVM. Schedulers and Kafka are off by default so tests drive jobs directly;
  * a subclass can override with its own {@code @TestPropertySource}. The database is emptied
- * before every test (the immutability trigger is disabled just for that cleanup).
+ * before every test (the immutability trigger is disabled just for that cleanup). Outgoing events
+ * are validated against their JSON Schema in strict mode, so contract drift fails every flow.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -31,6 +32,7 @@ import java.util.UUID;
 @TestPropertySource(properties = {
         "ledger.scheduling.enabled=false",
         "ledger.kafka.enabled=false",
+        "ledger.events.schema-validation.strict=true",
         "spring.datasource.hikari.maximum-pool-size=12"
 })
 public abstract class IntegrationTestBase {

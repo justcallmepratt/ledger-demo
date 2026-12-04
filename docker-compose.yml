@@ -1,6 +1,14 @@
 # Local infrastructure for ledger-core: PostgreSQL and a single-node Kafka (KRaft).
 # Run the API with Maven and the web app with pnpm (see README.md).
 # Requires a .env file (copy .env.example); compose stops if a password is unset.
+#
+# Optional stacks, off by default (docker compose --profile <name> up -d, or --profile '*' for all):
+#   observability  OpenTelemetry Collector, Tempo, Prometheus, Grafana (dashboard "ledger-core")
+#   registry       Apicurio Registry with the event JSON Schemas registered
+#   auth           Keycloak with the `ledger` realm, for the API's `secure` profile
+#   tools          Kafka UI
+# The credentials of the optional stacks are obvious local-only placeholders (overridable in .env);
+# every port is bound to 127.0.0.1. Never reuse these values anywhere that is reachable by others.
 name: ledger-core
 
 services:
@@ -56,5 +64,98 @@ services:
       kafka:
         condition: service_healthy
 
+  # ── Observability ───────────────────────────────────────────────────────
+  # ledger-service pushes OTLP (traces and metrics) to the collector on 4318; Prometheus scrapes
+  # the service on the host at /actuator/prometheus; Grafana reads both Prometheus and Tempo.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.159.0
+    profiles: ["observability"]
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ./ops/otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:13133:13133"
+    depends_on:
+      - tempo
+
+  tempo:
+    image: grafana/tempo:2.10.8
+    profiles: ["observability"]
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./ops/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempodata:/var/tempo
+
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.4.11
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-only-grafana}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/ledger.json:/var/lib/grafana/dashboards/ledger.json:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
+
+  # ── Schema registry ─────────────────────────────────────────────────────
+  # In-memory Apicurio Registry (contents are lost on restart; schema-init registers them again).
+  apicurio:
+    image: apicurio/apicurio-registry:3.3.4
+    profiles: ["registry"]
+    ports:
+      - "127.0.0.1:8082:8080"
+
+  schema-init:
+    image: curlimages/curl:8.22.0
+    profiles: ["registry"]
+    restart: "no"
+    entrypoint: ["/bin/sh", "/ops/register-schemas.sh"]
+    environment:
+      REGISTRY_URL: http://apicurio:8080
+      SCHEMA_DIR: /schemas
+    volumes:
+      - ./ops/apicurio/register-schemas.sh:/ops/register-schemas.sh:ro
+      - ./schemas:/schemas:ro
+    depends_on:
+      - apicurio
+
+  # ── Authentication ──────────────────────────────────────────────────────
+  # Realm `ledger` is imported from ops/keycloak/ledger-realm.json (placeholders only, see SECURITY.md).
+  # Start the API with the `secure` profile and LEDGER_JWT_ISSUER_URI=http://localhost:8180/realms/ledger.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: ["auth"]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-local-only-keycloak}
+    volumes:
+      - ./ops/keycloak/ledger-realm.json:/opt/keycloak/data/import/ledger-realm.json:ro
+    ports:
+      - "127.0.0.1:8180:8080"
+
 volumes:
   pgdata:
+  tempodata:

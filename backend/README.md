@@ -50,6 +50,37 @@ outbox until a publisher runs.
 | `LEDGER_KAFKA_BOOTSTRAP` | `localhost:9092` | Kafka |
 | `LEDGER_WEB_ORIGIN` | `http://localhost:4200` | allowed CORS origin(s), comma separated |
 | `PORT` | 8080 | HTTP port |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP base URL of the collector (traces and metrics) |
+| `LEDGER_TRACING_SAMPLING` | `1.0` | share of requests traced, 0 to 1 |
+| `LEDGER_JWT_ISSUER_URI` | `http://localhost:8180/realms/ledger` | OIDC issuer, profile `secure` only |
+| `LEDGER_JWT_AUDIENCE` | `ledger-api` | required `aud` claim, profile `secure` only |
+
+## Platform features
+
+```bash
+docker compose --profile observability --profile registry --profile auth up -d
+mvn -pl ledger-service -am spring-boot:run -Dspring-boot.run.profiles=secure   # JWT required
+```
+
+- **Tracing and metrics.** Micrometer Tracing with the OpenTelemetry bridge pushes OTLP to the
+  collector (`OTEL_EXPORTER_OTLP_ENDPOINT`); log lines carry `[ledger-service,traceId,spanId]`;
+  Kafka headers carry the trace context. Without a collector the exporters log a warning on each
+  export: set `LEDGER_TRACING_SAMPLING=0` and `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=false`.
+  Grafana (<http://localhost:3000>, admin `local-only-grafana`) shows the dashboard `ledger-core`.
+  Custom meters: `ledger.transfers{result}`, `ledger.outbox.lag.seconds`,
+  `ledger.outbox.unpublished`, `ledger.events.schema.violations{type}`.
+- **Event schemas.** `../schemas/*.schema.json` describe the CloudEvents `data`. Every outgoing
+  payload is validated in `EventFactory`; set `ledger.events.schema-validation.strict=true` to
+  throw instead of log and count (tests and CI do). `ops/apicurio/register-schemas.sh` registers
+  them in Apicurio Registry (the `registry` compose profile does it for you).
+- **Dead letters.** A record the activity projector keeps failing on is retried
+  (`ledger.kafka.dlt.max-retries`, `ledger.kafka.dlt.backoff-ms`) and then published to
+  `ledger.activity-projector.dlt.v1`.
+- **Auth.** Profile `secure`. Get a token from the local Keycloak:
+  `curl -s -d grant_type=client_credentials -d client_id=ledger-demo -d client_secret=local-only-demo-secret http://localhost:8180/realms/ledger/protocol/openid-connect/token`
+  (`ledger-readonly` / `local-only-readonly-secret` has `ledger.read` only).
+- **Image and chart.** `docker build -f backend/Dockerfile -t ledger-service:local .` from the
+  repo root (context must include `schemas/`); chart in `../deploy/helm/ledger-service`.
 
 ## Design highlights (for a reviewer)
 
@@ -81,9 +112,10 @@ outbox until a publisher runs.
   corrupts a counter by hand and watches it get caught.
 - **Time is injected.** A `Clock` bean everywhere (timestamps truncated to microseconds),
   so expiry tests move time instead of sleeping.
-- **Security (phase 1).** Stateless, API open, actuator limited to health/info/prometheus,
-  CORS from `LEDGER_WEB_ORIGIN`, security headers, 256 KiB body limit, validated inputs,
-  RFC 9457 problems with stable `code`s. Authentication and rate limiting are phase 2.
+- **Security.** Stateless, actuator limited to health/info/prometheus, CORS from
+  `LEDGER_WEB_ORIGIN`, security headers, 256 KiB body limit, validated inputs, RFC 9457 problems
+  with stable `code`s. The API is open by default; profile `secure` makes it an OAuth2 resource
+  server (scopes `ledger.read` / `ledger.write`). Rate limiting and audit logging are still open.
 - **Known trade-off.** `seq` is assigned at insert, so under concurrency it can commit out
   of order; newest-first paging by `seq` is exact for committed rows at read time but a
   late-committing lower `seq` can appear after a client has paged past it.

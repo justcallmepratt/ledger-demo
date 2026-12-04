@@ -119,11 +119,13 @@ published if and only if the transfer committed. `OutboxPublisher` polls
 (`FOR UPDATE SKIP LOCKED`, batch 100), sends to Kafka with `acks=all` and idempotent
 producer, marks `published_at`. Delivery is **at least once**; consumers dedupe on the
 CloudEvents `id`. Topics: `ledger.transfers.v1` (key = transfer id),
-`ledger.accounts.v1` (key = account id). Payload schema is in API.md.
+`ledger.accounts.v1` (key = account id). Payload schema is in API.md and, machine-readable,
+in `schemas/` (validated before an event is written to the outbox).
 
 `ActivityProjector` is an in-app consumer of both topics (its own consumer group) that
 upserts a bounded `activity` read table and fans out to SSE clients. It proves the feed
-end to end and is the template for later projects (fraud scoring reads the same topic).
+end to end and is the template for later projects (fraud scoring reads the same topic). A record it
+cannot process goes to a dead-letter topic after bounded retries instead of blocking the partition.
 
 ## Jobs
 
@@ -141,13 +143,47 @@ Tables: `ledgers`, `accounts`, `transfers`, `pending_transfers`,
 `account_balance_history`, `outbox`, `activity`. Integer money as `BIGINT` with `CHECK (amount >= 0)`. Seed: ledger 840 USD
 (asset scale 2) and a demo `dev` profile that creates a few demo accounts.
 
-## Security (phase 1 scope)
+## Security
 
-Phase 1 runs locally and in CI only, not on the public internet. Spring Security is on:
-actuator restricted to `health`/`info`/`prometheus`, CORS limited to the configured web
-origin, request size limits, batch size ≤ 100, validated inputs, security headers.
-Authentication (OAuth2 resource server / JWT) and rate limiting are phase 2 and must land
-before any public deployment.
+Two modes, one codebase, selected by the Spring profile.
+
+- **Default (phase 1, local and CI):** the API is open. Spring Security still restricts the
+  actuator to `health`/`info`/`prometheus`, limits CORS to the configured web origin, sets
+  security headers, caps request bodies and batch sizes and validates every input. The Angular
+  dashboard works against this mode.
+- **Profile `secure` (phase 2):** an OAuth2 resource server validates JWTs from an OIDC issuer
+  (Keycloak locally). `GET /api/**` needs scope `ledger.read`, `POST /api/**` needs
+  `ledger.write`, tokens must carry the audience `ledger-api`, everything else except health,
+  info, Prometheus and the API docs is denied. No or invalid token is 401, a missing scope 403.
+  Rate limiting and audit logging of writes are still open items; see SECURITY.md.
+
+## Platform
+
+The tier around the service. Everything here is free, runs locally and is verified in CI.
+
+```
+ ledger-service ──OTLP traces+metrics──► OpenTelemetry Collector ──► Tempo ─┐
+      │  /actuator/prometheus ◄── scrape ── Prometheus ───────────────────► Grafana
+      │  JWT ◄── Keycloak realm `ledger` (scopes ledger.read, ledger.write)
+      │  CloudEvents ──► Kafka ──► ActivityProjector ──(poison)──► ledger.activity-projector.dlt.v1
+      └  data validated against schemas/*.json = what Apicurio Registry serves
+ image ─► Helm chart ─► kind (CI)           Terraform ─► ECR, S3 reports, IAM (LocalStack or AWS)
+```
+
+| Concern | What | Where |
+|---|---|---|
+| Traces | Micrometer Tracing, OpenTelemetry bridge, OTLP/HTTP to a collector; trace and span ids in every log line (`[service,traceId,spanId]`); trace context also travels in Kafka headers | `application.yml`, `ops/otel`, `ops/tempo` |
+| Metrics | Micrometer. Prometheus scrapes `/actuator/prometheus`; the same meters are pushed over OTLP. Custom meters, only what the dashboard needs: `ledger.transfers{result}`, `ledger.outbox.lag.seconds`, `ledger.outbox.unpublished`, `ledger.events.schema.violations{type}`, plus the existing `ledger.reconciliation.mismatches`. A latency histogram on `http.server.requests` gives p95 per endpoint. Actuator calls are excluded | `ops/prometheus`, `ops/grafana/ledger.json` |
+| Event contract | JSON Schema (2020-12) for the `data` of both CloudEvents types in `schemas/`, registered in Apicurio Registry with a BACKWARD compatibility rule and bundled in the jar. `EventFactory` validates every outgoing payload: strict (tests, CI) throws, lenient (default) logs and counts, never blocks a ledger write | `schemas/`, `ops/apicurio`, `EventSchemaValidator` |
+| Poison messages | `ActivityProjector` retries a failing record three times (500 ms apart), then publishes it with provenance headers to `ledger.activity-projector.dlt.v1` and moves on | `KafkaErrorHandlingConfig` |
+| Auth | Profile `secure`, Keycloak realm export with two demo clients (read+write, read-only) and local-only placeholder secrets | `ops/keycloak`, `ResourceServerSecurityConfig` |
+| Packaging | Multi-stage Dockerfile: Corretto 21, Spring Boot layers, numeric non-root user | `backend/Dockerfile` |
+| Kubernetes | Helm chart: probes on the actuator health groups, resources, ConfigMap, database credentials from an existing Secret, PodDisruptionBudget, HPA off by default, non-root, read-only root filesystem. kind manifests for throwaway PostgreSQL and Kafka | `deploy/helm/ledger-service`, `deploy/kind` |
+| Infrastructure | Terraform: ECR repository, versioned and encrypted private S3 bucket for reconciliation reports, least-privilege IAM role and policies. LocalStack by default, a real account with `-var aws=true`; no apply to real AWS from CI | `infra/terraform` |
+
+`ops/smoke-test.sh` runs the whole tier end to end (CI job `platform-stack`): tokens from
+Keycloak, 401/403/201 from the API, Prometheus scraping, the provisioned dashboard, traces in
+Tempo, OTLP metrics in the collector, the dead-letter topic and trace ids in the log.
 
 ## Testing strategy
 
@@ -174,3 +210,32 @@ before any public deployment.
 6. **Embedded Postgres/Kafka in tests** so the full suite runs anywhere, including
    machines without Docker; no "skipped looks like passed" risk.
 7. **Spring Boot 4.1.2** (not 4.2.0, released this month) per the three-month rule for new lines.
+8. **OpenTelemetry through Micrometer Tracing**, with Prometheus scraping the actuator. The
+   OTLP path is the vendor-neutral standard (collector, Tempo today, anything tomorrow) and
+   Boot wires it with one starter. Prometheus still scrapes `/actuator/prometheus` instead of
+   receiving OTLP metrics, which is simpler to operate and keeps the standard JVM and Hikari
+   dashboards; the collector only logs the pushed metrics so nothing is stored twice. Tempo is
+   the trace viewer because it is free and Grafana speaks to it natively.
+9. **Apicurio Registry with JSON Schema**, not Confluent Schema Registry with Avro. Apicurio is
+   open source (Apache-2.0) and runs from one small container; the payloads already are JSON
+   inside CloudEvents, so JSON Schema adds a contract without changing the wire format or
+   adding serializers. The schemas live in the repo, ship in the jar and are validated at the
+   producer, so a broken payload fails a test before it reaches a consumer; the registry is
+   where other projects (fraud scoring) fetch them and where compatibility is enforced.
+   Strict in tests, lenient in production so a schema bug can never block a ledger write.
+10. **Keycloak with a Spring resource server behind a profile.** Keycloak is the open-source
+    OIDC server that needs no account or licence. A profile keeps the open default for the
+    dashboard and CI while the secure path is exercised end to end by `ops/smoke-test.sh` with
+    real tokens. Scopes (`ledger.read`, `ledger.write`) rather than roles because this is a
+    machine API; an audience check stops tokens minted for other APIs.
+11. **kind and Helm.** kind runs a real Kubernetes API in CI without cloud cost; Helm is the
+    packaging format employers list. The chart takes credentials only from an existing Secret,
+    so nothing sensitive lives in values files. kind gets plain manifests for PostgreSQL and
+    Kafka (the official images) instead of Bitnami charts, so the install depends on no
+    third-party chart catalogue.
+12. **Terraform with LocalStack as the default target.** Zero cost and no credentials for
+    `plan` in CI; `-var aws=true` aims the same code at a free-tier account. Pinned to
+    LocalStack 4.14.0, the last release that runs without an account or token (newer images
+    require one); the endpoint is a variable, so a compatible emulator such as Floci also works.
+    ECR is a LocalStack Pro feature, so applying the repository needs Pro or a compatible
+    emulator; `plan` does not call it.

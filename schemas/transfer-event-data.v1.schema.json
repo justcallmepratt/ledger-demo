@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ledger-core.example/ledger/transfer-event-data/v1",
+  "title": "TransferEventData",
+  "description": "The `data` member of dev.justcallmepratt.ledger.transfer.{created,posted,voided,expired}.v1 CloudEvents on topic ledger.transfers.v1: the transfer and both accounts' counters right after it. Amounts and counters are decimal strings in minor units.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["transfer", "debitAccount", "creditAccount"],
+  "properties": {
+    "transfer": { "$ref": "#/$defs/transfer" },
+    "debitAccount": { "$ref": "#/$defs/accountBalance" },
+    "creditAccount": { "$ref": "#/$defs/accountBalance" }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "counter": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 19
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "accountBalance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "debitsPending", "debitsPosted", "creditsPending", "creditsPosted"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "debitsPending": { "$ref": "#/$defs/counter" },
+        "debitsPosted": { "$ref": "#/$defs/counter" },
+        "creditsPending": { "$ref": "#/$defs/counter" },
+        "creditsPosted": { "$ref": "#/$defs/counter" }
+      }
+    },
+    "transfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "debitAccountId", "creditAccountId", "amount", "ledger", "code", "flags", "pendingId", "timeoutSeconds", "reference", "seq", "timestamp", "pendingStatus", "expiresAt"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "debitAccountId": { "$ref": "#/$defs/uuid" },
+        "creditAccountId": { "$ref": "#/$defs/uuid" },
+        "amount": { "$ref": "#/$defs/counter" },
+        "ledger": { "type": "integer", "minimum": 1 },
+        "code": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "flags": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["linked", "pending", "postPendingTransfer", "voidPendingTransfer"],
+          "properties": {
+            "linked": { "type": "boolean" },
+            "pending": { "type": "boolean" },
+            "postPendingTransfer": { "type": "boolean" },
+            "voidPendingTransfer": { "type": "boolean" }
+          }
+        },
+        "pendingId": { "anyOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "timeoutSeconds": { "type": "integer", "minimum": 0, "maximum": 31536000 },
+        "reference": { "type": ["string", "null"], "maxLength": 64 },
+        "seq": { "$ref": "#/$defs/counter" },
+        "timestamp": { "$ref": "#/$defs/timestamp" },
+        "pendingStatus": { "enum": ["PENDING", "POSTED", "VOIDED", "EXPIRED", null] },
+        "expiresAt": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] }
+      }
+    }
+  }
+}

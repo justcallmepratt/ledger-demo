@@ -1,0 +1,11 @@
+# Profile `secure`: the API becomes an OAuth2 resource server (JWT). Everything comes from
+# environment variables; the defaults match the local Keycloak in docker-compose.yml.
+#   LEDGER_JWT_ISSUER_URI  OIDC issuer; its /.well-known/openid-configuration is read lazily
+#   LEDGER_JWT_AUDIENCE    required `aud` claim of access tokens
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${LEDGER_JWT_ISSUER_URI:http://localhost:8180/realms/ledger}
+          audiences: ${LEDGER_JWT_AUDIENCE:ledger-api}

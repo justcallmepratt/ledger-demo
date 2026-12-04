@@ -33,6 +33,11 @@ spring:
         max.block.ms: 5000
         delivery.timeout.ms: 30000
         request.timeout.ms: 10000
+    # Trace context travels in Kafka headers: producer and listener spans join the request trace.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     consumer:
       group-id: ledger-activity-projector
       auto-offset-reset: earliest
@@ -56,6 +61,38 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  # Metrics: scraped by Prometheus at /actuator/prometheus and also pushed over OTLP.
+  # Traces: OTLP/HTTP to an OpenTelemetry Collector. Without a collector the exporters log a
+  # warning at each export; set LEDGER_TRACING_SAMPLING=0 and management.otlp.metrics.export.enabled=false to silence.
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: ${LEDGER_TRACING_SAMPLING:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+          transport: http
+  otlp:
+    metrics:
+      export:
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: 30s
+
+logging:
+  # Trace and span ids on every log line (set by Micrometer Tracing in the MDC).
+  include-application-name: false
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}] "
 
 springdoc:
   api-docs:
@@ -69,6 +106,14 @@ ledger:
     enabled: true
     partitions: 3
     replicas: 1
+    dlt:
+      max-retries: 3
+      backoff-ms: 500
+  events:
+    schema-validation:
+      # false: a payload that breaks its JSON Schema is logged and counted but still sent.
+      # true (tests, CI): it throws, so contract drift fails the build.
+      strict: false
   outbox:
     batch-size: 100
     poll-interval-ms: 200

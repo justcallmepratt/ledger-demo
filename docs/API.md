@@ -7,6 +7,16 @@ ISO-8601 UTC. Errors are RFC 9457 `application/problem+json` with an extra `code
 
 OpenAPI is served at `/v3/api-docs`, Swagger UI at `/swagger-ui.html`.
 
+## Authentication
+
+By default (local and CI) the API is open. With the Spring profile `secure` every `/api/v1`
+call needs `Authorization: Bearer <JWT>` from the configured OIDC issuer, with audience
+`ledger-api`: `GET` needs scope `ledger.read`, `POST` needs `ledger.write`. A missing or
+invalid token is `401` (`WWW-Authenticate: Bearer`), a valid token without the scope `403`.
+Both come from Spring Security with an empty body, not as problem+json. The browser's
+`EventSource` cannot send a bearer header, so `GET /activity/stream` needs a fetch-based client
+in secure mode. Health, info and Prometheus metrics stay anonymous.
+
 ## Ledgers
 
 `GET /ledgers` → `[{ "id": 840, "currency": "USD", "assetScale": 2 }]`
@@ -137,3 +147,14 @@ CloudEvents 1.0, structured JSON mode, header `content-type: application/cloudev
 Types: `transfer.created.v1` (single-phase or new pending), `transfer.posted.v1`,
 `transfer.voided.v1`, `transfer.expired.v1` on `ledger.transfers.v1`;
 `account.created.v1` on `ledger.accounts.v1` (`data` = Account).
+
+JSON Schemas (draft 2020-12) for the `data` member are in [`schemas/`](../schemas):
+`transfer-event-data.v1.schema.json` for the four transfer types and
+`account-event-data.v1.schema.json`. They are registered in Apicurio Registry (group `ledger`,
+BACKWARD compatibility) and every outgoing payload is validated against them before it is
+written to the outbox. A breaking change needs a new `.v2` schema and topic, not an edit.
+
+Consumer failures: `ActivityProjector` retries a failing record three times, then writes it to
+`ledger.activity-projector.dlt.v1` (value and key unchanged; headers `kafka_dlt-original-topic`,
+`kafka_dlt-original-partition`, `kafka_dlt-original-offset`, `kafka_dlt-exception-fqcn`,
+`kafka_dlt-exception-message`) and continues.

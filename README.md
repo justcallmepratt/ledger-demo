@@ -31,6 +31,10 @@ flags), re-implemented on PostgreSQL with a transactional outbox to Kafka.
 |---|---|
 | [`backend/`](backend/) | Maven multi-module: `ledger-domain` (pure rules) and `ledger-service` (Spring Boot API) |
 | [`web/`](web/) | Angular dashboard |
+| [`schemas/`](schemas/) | JSON Schemas of the Kafka event payloads (registered in Apicurio, validated by the service) |
+| [`ops/`](ops/) | Collector, Tempo, Prometheus, Grafana dashboard, Keycloak realm, schema registration, smoke test |
+| [`deploy/`](deploy/) | Helm chart and kind manifests; the Dockerfile is `backend/Dockerfile` |
+| [`infra/terraform/`](infra/terraform/) | ECR, S3 reports bucket and IAM; LocalStack by default |
 | [`docs/BRD.md`](docs/BRD.md) | Business requirements: problem, objectives, scope, requirements, risks |
 | [`docs/MVP.md`](docs/MVP.md) | MVP definition: press release, FAQ, hypotheses, scope, exit criteria |
 | [`docs/BUSINESS_PLAN.md`](docs/BUSINESS_PLAN.md) | Hypothetical business plan: market, competitors, pricing, projections |
@@ -61,6 +65,23 @@ cd web && pnpm install && pnpm start
 - API docs: <http://localhost:8080/swagger-ui.html>
 - Kafka topics UI (optional): `docker compose --profile tools up -d`, then <http://localhost:8081>
 
+### Platform tier (optional)
+
+```bash
+docker compose --profile observability up -d   # Grafana :3000 (dashboard "ledger-core"), Prometheus :9090, Tempo, OTel Collector
+docker compose --profile registry up -d        # Apicurio Registry :8082 with the event schemas registered
+docker compose --profile auth up -d            # Keycloak :8180, realm "ledger" (scopes ledger.read, ledger.write)
+
+# the same API, now requiring a JWT (see backend/README.md for getting a token)
+cd backend && mvn -pl ledger-service -am spring-boot:run -Dspring-boot.run.profiles=secure
+
+ops/smoke-test.sh                               # checks all of the above end to end
+```
+
+Kubernetes (kind) and Terraform (LocalStack) quick starts are in
+[`docs/TECH_STACK.md`](docs/TECH_STACK.md#6-local-setup). The local-only demo credentials of
+these stacks are listed in [SECURITY.md](SECURITY.md).
+
 ## Test
 
 ```bash
@@ -68,12 +89,15 @@ cd backend && mvn -B verify      # unit, property, slice and integration tests +
 cd web && pnpm lint && pnpm test && pnpm build
 ```
 
-Integration tests use embedded PostgreSQL and embedded Kafka, so they need no Docker.
+Integration tests use embedded PostgreSQL and embedded Kafka, so they need no Docker. CI also
+runs the platform tier: the compose stacks next to the built jar (`ops/smoke-test.sh`), the Helm
+chart on a kind cluster, and Terraform (`fmt`, `validate`, `tflint`, `plan` against LocalStack).
 
 ## Status
 
-Phase 1 is for local use only. Authentication and rate limiting are planned before any
-public deployment (see [SECURITY.md](SECURITY.md)).
+The default profile is for local use only. The `secure` profile adds OAuth2/JWT with scoped
+access; rate limiting and audit logging are still planned before any public deployment (see
+[SECURITY.md](SECURITY.md)).
 
 ## Credits
 

@@ -6,6 +6,7 @@ import dev.justcallmepratt.ledger.domain.PendingStatus;
 import dev.justcallmepratt.ledger.domain.Transfer;
 import dev.justcallmepratt.ledger.domain.TransferFlags;
 import dev.justcallmepratt.ledger.persistence.OutboxMessage;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,7 +20,8 @@ class EventFactoryTest {
     static final Instant NOW = Instant.parse("2026-11-26T08:00:00Z");
     static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    private final EventFactory factory = new EventFactory(MAPPER);
+    private final EventFactory factory = new EventFactory(MAPPER,
+            new EventSchemaValidator(MAPPER, new SimpleMeterRegistry(), true));
 
     static Account account(String name) {
         return Account.open(UUID.randomUUID(), 840, 1, name, AccountFlags.NONE, NOW);

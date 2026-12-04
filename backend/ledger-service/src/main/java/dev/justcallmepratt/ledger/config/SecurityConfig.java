@@ -3,6 +3,7 @@ package dev.justcallmepratt.ledger.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -17,26 +18,38 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Phase 1 security (local and CI only, see ARCHITECTURE.md "Security (phase 1 scope)"): the API
- * is open, everything else except health/info/prometheus and the API docs is denied, CORS is
- * limited to the web origin, and responses carry security headers. OAuth2/JWT and rate limiting
- * are phase 2 and must land before any public deployment.
+ * Security shared by every profile, plus the open chain used when the {@code secure} profile is
+ * off (local development, CI and the Angular dashboard as it is today): the API is open,
+ * everything else except health/info/prometheus and the API docs is denied, CORS is limited to
+ * the web origin, and responses carry security headers. With the {@code secure} profile the open
+ * chain is replaced by {@link ResourceServerSecurityConfig}.
  */
 @Configuration
 public class SecurityConfig {
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http
+    /** Settings common to the open and the resource-server chain: stateless JSON API, CORS, headers. */
+    static HttpSecurity baseline(HttpSecurity http) throws Exception {
+        return http
                 // CSRF protection defends cookie-authenticated browser sessions. This API is
-                // stateless JSON with no cookies or session, so there is nothing for a forged
-                // cross-site request to ride on. Revisit when phase 2 adds authentication: a
-                // bearer-token API stays CSRF-immune, a cookie-based one would not.
+                // stateless JSON: no session (STATELESS below), no cookies, no form login or HTTP
+                // basic, and credentials are only ever an Authorization bearer token that a
+                // cross-site request cannot attach. There is nothing for a forged request to ride
+                // on, so CSRF protection does not apply.
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> { })
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
                 .headers(h -> h
-                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
+    }
+
+    @Bean
+    @Profile("!secure")
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        baseline(http)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/**").permitAll()
@@ -57,7 +70,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(Arrays.stream(webOrigin.split(",")).map(String::trim)
                 .filter(o -> !o.isEmpty()).toList());
         config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type", "Accept", "Last-Event-ID"));
+        config.setAllowedHeaders(List.of("Content-Type", "Accept", "Last-Event-ID", "Authorization"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
