@@ -174,3 +174,5 @@ before any public deployment.
 6. **Embedded Postgres/Kafka in tests** so the full suite runs anywhere, including
    machines without Docker; no "skipped looks like passed" risk.
 7. **Spring Boot 4.1.2** (not 4.2.0, released this month) per the three-month rule for new lines.
+8. **No deployment in v1**: deploy in phase 2, after authentication and rate limiting.
+   See [docs/decisions/0008-defer-deployment-to-phase-2.md](decisions/0008-defer-deployment-to-phase-2.md).

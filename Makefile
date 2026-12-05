@@ -34,7 +34,7 @@ migrate: ## One-off admin process: apply pending migrations to ENV (expand/contr
 
 deploy: ## Release IMAGE (a digest) to ENV
 	@test -n "$(IMAGE)" || { echo "IMAGE is required"; exit 1; }
-	@echo "TODO: no deployment in v1; release $(IMAGE) to $(ENV) once a target platform is chosen"; exit 1
+	@echo "TODO: no deployment in v1 (docs/decisions/0008-defer-deployment-to-phase-2.md); release $(IMAGE) to $(ENV) in phase 2"; exit 1
 
 smoke: ## After a deploy: the health endpoint answers within about a minute
 	curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors --max-time 10 "$(BASE_URL)$(HEALTH_PATH)"
