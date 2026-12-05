@@ -4,7 +4,7 @@ Double-entry ledger and payments API (Java, Postgres, Kafka) with a 1990s amber 
 
 [![CI](https://github.com/justcallmepratt/ledger-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/justcallmepratt/ledger-demo/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/justcallmepratt/ledger-demo/actions/workflows/codeql.yml/badge.svg)](https://github.com/justcallmepratt/ledger-demo/actions/workflows/codeql.yml)
-<!-- TODO(licence): no licence chosen yet. Add a LICENSE file, then a licence badge here. -->
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 **Live demo: <https://ledger-core-demo.vercel.app>**
 
@@ -231,5 +231,4 @@ health/smoke checks, then OAuth2 and rate limiting before a public backend. The 
 
 ## Licence
 
-TODO: no licence has been chosen yet, so all rights are reserved by default. The fonts keep
-their own SIL Open Font License.
+MIT. See [LICENSE](LICENSE). The fonts keep their own SIL Open Font License.
