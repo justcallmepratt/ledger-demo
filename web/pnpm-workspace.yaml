@@ -1,8 +1,7 @@
 packages:
   - '.'
 
+# Only Next.js's image optimiser needs a native build; nothing else runs install scripts.
 allowBuilds:
-  '@parcel/watcher': false
-  esbuild: false
-  lmdb: false
-  msgpackr-extract: false
+  sharp: false
+  unrs-resolver: false
