@@ -3,6 +3,10 @@
 A double-entry ledger and payments API with a Kafka change feed and a 1990s
 amber trading-terminal dashboard. Built with Java 21, Spring Boot, PostgreSQL, Kafka and Next.js.
 
+**Live demo:** https://ledger-core-demo.vercel.app — the dashboard only, running against an
+in-browser simulation of the API with a fictional marketplace. No real money, and nothing you
+type leaves your browser ([ADR 0010](docs/decisions/0010-public-frontend-demo-on-vercel.md)).
+
 The design follows [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle)'s
 accounting model (four balance counters per account, client-chosen ids as idempotency
 keys, two-phase transfers, linked transfers that succeed or fail together, balance-limit
