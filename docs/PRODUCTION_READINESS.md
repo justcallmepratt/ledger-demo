@@ -10,6 +10,31 @@ the network is not reliable, latency is not zero, bandwidth is not infinite, the
 is not secure, topology changes, there is more than one administrator, transport has a
 cost, and the network is not homogeneous.
 
+## Cost
+
+See the baseline wiki's Hosting cost page for the why and the platform details.
+
+- [x] **Each deployable part builds and deploys only when its own files change**
+      (`ignoreCommand` per Vercel project, `watchPatterns` per Railway service, path
+      filters in CI), and bot branches don't get preview builds.
+      Vercel: `web/vercel.json` skips a build when nothing under `web/` changed, and skips
+      Dependabot previews (production builds always run). CI has path filters. No Railway.
+- [ ] **Runtimes are sized to the service:** a fixed heap (`-Xmx`) or worker count, not a
+      percentage of a container limit that is really the plan's maximum.
+      Not applicable yet: no backend is deployed (ADR 0008). Set a fixed `-Xmx` in the
+      Dockerfile when it is added.
+- [ ] **Retention really deletes:** short retention comes with a segment roll (Kafka), a TTL
+      or a scheduled purge, and someone has checked what is actually removed.
+      Not applicable yet: Kafka runs locally only, with default retention.
+- [ ] **Pages are static or cached** where they can be; nothing is dynamic by accident.
+      The demo is static except `/accounts/[id]`, which renders on demand.
+- [ ] **Bots are stopped at the edge** (firewall, challenge, rate limit) before a function
+      or the database.
+      The demo has no function or database behind it (ADR 0010); revisit with phase 2.
+- [ ] **Every platform has a spending limit,** and the team knows what happens when it is
+      reached (paused, offline, or billed anyway).
+      Owner to confirm for the Vercel project `ledger-core-demo`.
+
 ## Every network call
 
 - [ ] **Has a timeout:** connect and read, on HTTP clients, database drivers, SMTP and
