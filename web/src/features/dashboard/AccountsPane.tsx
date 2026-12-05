@@ -51,7 +51,7 @@ function Body({ accounts }: { accounts: Pager<Account> }) {
   return (
     <>
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Accounts, scrollable">
-        <table className="data">
+        <table className="data" data-perf="accounts">
           <caption>Accounts. Amounts in each account&apos;s own currency.</caption>
           <thead>
             <tr>

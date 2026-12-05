@@ -854,8 +854,16 @@ describe('TransferForm', () => {
           flags: { linked: false },
         },
       ]);
-      const results = screen.getByRole('table', { name: 'Basket results' });
-      expect(within(results).getAllByText('Posted')).toHaveLength(2);
+      const log = screen.getByRole('table', { name: 'Basket job log' });
+      const logRows = within(log).getAllByRole('row');
+      expect(logRows[1]).toHaveTextContent('LINE 01');
+      expect(logRows[1]).toHaveTextContent('RC=0000');
+      expect(within(log).getAllByText('Posted')).toHaveLength(2);
+      expect(result()).toHaveTextContent(
+        /JOB LEDGER\.BASKET\s+SUBMITTED \d\d:\d\d:\d\d UTC\s+2 LINES/,
+      );
+      expect(result()).toHaveTextContent('JOB ENDED — 2 OF 2 APPLIED');
+      expect(result()).not.toHaveTextContent('ALL OR NOTHING');
       expect(screen.getByTestId('probe')).toHaveTextContent('Basket recorded: 2 linked transfers.');
       expect(screen.getByText(/The basket is empty/)).toBeInTheDocument();
     });
@@ -882,18 +890,25 @@ describe('TransferForm', () => {
       await addLine('3');
       await user.click(screen.getByRole('button', { name: 'Submit basket' }));
       await screen.findByText('Basket not recorded');
-      const rows = within(screen.getByRole('table', { name: 'Basket results' })).getAllByRole(
+      const rows = within(screen.getByRole('table', { name: 'Basket job log' })).getAllByRole(
         'row',
       );
       expect(rows).toHaveLength(4);
-      expect(rows[1]).toHaveTextContent('Rejected');
+      expect(rows[1]).toHaveTextContent('LINE 01');
+      expect(rows[1]).toHaveTextContent('RC=0004');
+      expect(rows[1]).toHaveTextContent('Rolled back');
       expect(rows[1]).toHaveTextContent('linked_event_failed');
       expect(rows[1]).toHaveTextContent('Another transfer in the same linked chain failed');
+      expect(rows[2]).toHaveTextContent('RC=0008');
       expect(rows[2]).toHaveTextContent('Rejected');
+      expect(rows[2]).toHaveTextContent('(failed line)');
+      expect(rows[1]).not.toHaveTextContent('(failed line)');
       expect(rows[2]).toHaveTextContent('exceeds_credits');
       expect(rows[2]).toHaveTextContent('does not have enough credits');
       expect(rows[3]).toHaveTextContent('linked_event_failed');
       expect(rows[2]).toHaveTextContent('$2.00');
+      expect(result()).toHaveTextContent('JOB ENDED — 0 OF 3 APPLIED (ALL OR NOTHING)');
+      expect(result()).toHaveAttribute('aria-live', 'polite');
       // The basket stays so the bad line can be removed and the rest resubmitted.
       expect(within(basketTable()).getAllByRole('row')).toHaveLength(4);
       await expectNoA11yViolations(container);
@@ -924,6 +939,10 @@ describe('TransferForm', () => {
       await user.click(screen.getByRole('button', { name: 'Submit basket' }));
       await screen.findByText('Basket not recorded');
       expect(result()).toHaveTextContent('Press “Retry basket”');
+      expect(within(result()).getByRole('table', { name: 'Basket job log' })).toHaveTextContent(
+        'RC=0012',
+      );
+      expect(result()).toHaveTextContent('JOB ABENDED — NO REPLY, 0 OF 1 CONFIRMED');
       await user.click(screen.getByRole('button', { name: 'Retry basket' }));
       await screen.findByText('Basket recorded');
       const ids = posts().map((c) => (c.body as { transfers: { id: string }[] }).transfers[0]?.id);

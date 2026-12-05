@@ -22,7 +22,9 @@ describe('api client', () => {
   });
 
   it('lists accounts with limit and cursor, omitting empty ones', async () => {
-    const { calls } = mockFetch({ 'GET /api/v1/accounts': { body: { items: [], nextCursor: null } } });
+    const { calls } = mockFetch({
+      'GET /api/v1/accounts': { body: { items: [], nextCursor: null } },
+    });
     await api.accounts({ limit: 50 });
     await api.accounts({ limit: 50, cursor: 'abc=' });
     expect(calls[0]?.query.get('limit')).toBe('50');

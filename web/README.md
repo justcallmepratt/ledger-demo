@@ -25,13 +25,13 @@ backend's default CORS origin (`LEDGER_WEB_ORIGIN`) still matches.
 
 ## Screens
 
-| Route | Screen |
-|---|---|
-| `/` | Accounts grid with keyset paging, reconciliation pane, new-account dialog |
-| `/accounts/[id]` | Account header and counters, transfer history, balance history |
-| `/transfers/new` | Order ticket: single, pending (reserve), post or void, and a linked basket |
-| `/transfers/pending` | Pending blotter with expiry countdowns, post and void |
-| `/activity` | Full activity log from the live SSE feed |
+| Route                | Screen                                                                     |
+| -------------------- | -------------------------------------------------------------------------- |
+| `/`                  | Accounts grid with keyset paging, reconciliation pane, new-account dialog  |
+| `/accounts/[id]`     | Account header and counters, transfer history, balance history             |
+| `/transfers/new`     | Order ticket: single, pending (reserve), post or void, and a linked basket |
+| `/transfers/pending` | Pending blotter with expiry countdowns, post and void                      |
+| `/activity`          | Full activity log from the live SSE feed                                   |
 
 Every page shares the frame in `src/components/AppShell.tsx`: the menu and reconciliation light
 on top, the ticker tape, the message line (notices) and the F-key status bar at the bottom, and

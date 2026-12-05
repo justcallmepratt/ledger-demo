@@ -27,10 +27,14 @@ const stop = () => {
 };
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, stop);
 
-const next = spawn('pnpm', ['exec', 'next', 'start', '--port', String(NEXT_PORT), '--hostname', '127.0.0.1'], {
-  stdio: ['ignore', 'ignore', 'inherit'],
-  env: { ...process.env, NODE_ENV: 'production' },
-});
+const next = spawn(
+  'pnpm',
+  ['exec', 'next', 'start', '--port', String(NEXT_PORT), '--hostname', '127.0.0.1'],
+  {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: { ...process.env, NODE_ENV: 'production' },
+  },
+);
 children.push(next);
 next.on('exit', (code) => {
   console.error(`serve: next start exited (${code})`);
@@ -52,9 +56,13 @@ for (;;) {
   await new Promise((r) => setTimeout(r, 250));
 }
 
-const edge = spawn('node', ['perf/mock-server.mjs', '--port', String(PORT), '--upstream', `http://127.0.0.1:${NEXT_PORT}`], {
-  stdio: 'inherit',
-});
+const edge = spawn(
+  'node',
+  ['perf/mock-server.mjs', '--port', String(PORT), '--upstream', `http://127.0.0.1:${NEXT_PORT}`],
+  {
+    stdio: 'inherit',
+  },
+);
 children.push(edge);
 edge.on('exit', (code) => {
   console.error(`serve: mock-server exited (${code})`);

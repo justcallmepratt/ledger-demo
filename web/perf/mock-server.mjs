@@ -51,7 +51,18 @@ const LEDGERS = [
   { id: 978, currency: 'EUR', assetScale: 2 },
   { id: 392, currency: 'JPY', assetScale: 0 },
 ];
-const FIRST_NAMES = ['Alice', 'Bob', 'Carol', 'Dave', 'Erin', 'Frank', 'Grace', 'Heidi', 'Ivan', 'Judy'];
+const FIRST_NAMES = [
+  'Alice',
+  'Bob',
+  'Carol',
+  'Dave',
+  'Erin',
+  'Frank',
+  'Grace',
+  'Heidi',
+  'Ivan',
+  'Judy',
+];
 const KINDS = ['wallet', 'savings', 'settlement', 'escrow', 'fees', 'payroll'];
 
 const rngA = mulberry32(1);
@@ -113,18 +124,26 @@ const transfersOf = (a) => {
 };
 
 function balancesFor(account) {
-  return transfersOf(account).slice(0, 100).map((t, k) => ({
-    transferId: t.id,
-    seq: t.seq,
-    timestamp: t.timestamp,
-    debitsPending: '0',
-    debitsPosted: String(10_000 + k * 137),
-    creditsPending: '0',
-    creditsPosted: String(20_000 + k * 251),
-  }));
+  return transfersOf(account)
+    .slice(0, 100)
+    .map((t, k) => ({
+      transferId: t.id,
+      seq: t.seq,
+      timestamp: t.timestamp,
+      debitsPending: '0',
+      debitsPosted: String(10_000 + k * 137),
+      creditsPending: '0',
+      creditsPosted: String(20_000 + k * 251),
+    }));
 }
 
-const EVENT_TYPES = ['transfer.created', 'transfer.posted', 'transfer.voided', 'transfer.expired', 'account.created'];
+const EVENT_TYPES = [
+  'transfer.created',
+  'transfer.posted',
+  'transfer.voided',
+  'transfer.expired',
+  'account.created',
+];
 /** `n` is the global event index: 0..1999 are history (older), stream events continue after it. */
 function activityItem(n, ns, tOffset) {
   const type = EVENT_TYPES[n % 5];
@@ -143,7 +162,9 @@ function activityItem(n, ns, tOffset) {
     summary: `${type.replace('.', ' ')} ${a.name} #e${String(ns === 4 ? 1_000_000 + n : n).padStart(7, '0')}`,
   };
 }
-const HISTORY = Array.from({ length: 2000 }, (_, i) => activityItem(i, 5, -(2000 - i) * 30_000)).reverse();
+const HISTORY = Array.from({ length: 2000 }, (_, i) =>
+  activityItem(i, 5, -(2000 - i) * 30_000),
+).reverse();
 
 // ---- helpers ------------------------------------------------------------------------------
 const encCursor = (i) => Buffer.from(`k:${i}`).toString('base64url');
@@ -179,7 +200,8 @@ function json(res, status, body, req) {
   res.writeHead(status, headers);
   res.end(out);
 }
-const problem = (res, status, code, title) => json(res, status, { type: 'about:blank', title, status, code });
+const problem = (res, status, code, title) =>
+  json(res, status, { type: 'about:blank', title, status, code });
 
 // ---- SSE ----------------------------------------------------------------------------------
 function stream(req, res, url) {
@@ -222,37 +244,51 @@ function stream(req, res, url) {
 // ---- API router ---------------------------------------------------------------------------
 function api(req, res, url) {
   const path = url.pathname.slice(API.length) || '/';
-  if (req.method !== 'GET') return problem(res, 405, 'method_not_allowed', 'Mock server is read-only');
+  if (req.method !== 'GET')
+    return problem(res, 405, 'method_not_allowed', 'Mock server is read-only');
   if (path === '/ledgers') return json(res, 200, LEDGERS, req);
   if (path === '/accounts') return json(res, 200, page(accounts, url), req);
   if (path === '/reconciliation') {
     const sum = (k) => accounts.reduce((s, a) => s + BigInt(a[k]), 0n).toString();
-    return json(res, 200, {
-      checkedAt: iso(BASE),
-      balanced: true,
-      ledgers: LEDGERS.map((l) => ({
-        ledger: l.id,
-        debitsPosted: sum('debitsPosted'),
-        creditsPosted: sum('debitsPosted'),
-        debitsPending: sum('debitsPending'),
-        creditsPending: sum('debitsPending'),
+    return json(
+      res,
+      200,
+      {
+        checkedAt: iso(BASE),
         balanced: true,
-      })),
-      accountMismatches: [],
-    }, req);
+        ledgers: LEDGERS.map((l) => ({
+          ledger: l.id,
+          debitsPosted: sum('debitsPosted'),
+          creditsPosted: sum('debitsPosted'),
+          debitsPending: sum('debitsPending'),
+          creditsPending: sum('debitsPending'),
+          balanced: true,
+        })),
+        accountMismatches: [],
+      },
+      req,
+    );
   }
   if (path === '/activity') {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') ?? 50)));
     return json(res, 200, HISTORY.slice(0, limit), req);
   }
   if (path === '/activity/stream') return stream(req, res, url);
+  if (path === '/transfers') {
+    // Pending holds across the first 40 accounts, for the Pending screen.
+    const status = url.searchParams.get('pendingStatus');
+    const all = accounts.slice(0, 40).flatMap(transfersOf);
+    const items = status ? all.filter((t) => t.pendingStatus === status) : all;
+    return json(res, 200, page(items, url), req);
+  }
   const m = /^\/accounts\/([^/]+)(?:\/(transfers|balances))?$/.exec(path);
   if (m) {
     const account = accountById.get(decodeURIComponent(m[1]));
     if (!account) return problem(res, 404, 'account_not_found', 'Account not found');
     if (!m[2]) return json(res, 200, account, req);
     if (m[2] === 'transfers') return json(res, 200, page(transfersOf(account), url), req);
-    if (!account.flags.history) return problem(res, 422, 'history_not_enabled', 'History is not enabled');
+    if (!account.flags.history)
+      return problem(res, 422, 'history_not_enabled', 'History is not enabled');
     return json(res, 200, page(balancesFor(account), url), req);
   }
   return problem(res, 404, 'not_found', 'Not found');
@@ -260,7 +296,13 @@ function api(req, res, url) {
 
 // ---- edge in front of next start ------------------------------------------------------------
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json|xml)|image\/svg)/;
-const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'content-encoding']);
+const HOP = new Set([
+  'connection',
+  'keep-alive',
+  'transfer-encoding',
+  'content-length',
+  'content-encoding',
+]);
 
 /** Proxies to Next.js, buffering the body so it can be brotli/gzip compressed like a CDN would. */
 function proxy(req, res) {
@@ -314,7 +356,9 @@ const server = createServer((req, res) => {
   }
 });
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`mock-server: http://127.0.0.1:${PORT}  (upstream ${UPSTREAM.origin}, ${ACCOUNT_COUNT} accounts, ${HISTORY.length} activity items, SSE ${DEFAULT_RATE}/s)`);
+  console.log(
+    `mock-server: http://127.0.0.1:${PORT}  (upstream ${UPSTREAM.origin}, ${ACCOUNT_COUNT} accounts, ${HISTORY.length} activity items, SSE ${DEFAULT_RATE}/s)`,
+  );
   console.log(`first account: ${accounts[0].id}`);
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));

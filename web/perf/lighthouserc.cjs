@@ -7,7 +7,6 @@ const PORT = process.env.PERF_PORT || '4300';
 const ACCOUNT_ID = '62a40cf2-52d1-4221-a74f-a8423191ebf1'; // first mock account, stable across runs
 const thresholds = require('./thresholds.cjs')[preset];
 
-
 module.exports = {
   ci: {
     collect: {

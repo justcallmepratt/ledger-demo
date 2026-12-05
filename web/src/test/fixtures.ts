@@ -37,7 +37,12 @@ export function transfer(over: Partial<Transfer> = {}): Transfer {
     amount: '1050',
     ledger: 840,
     code: 1,
-    flags: { linked: false, pending: false, postPendingTransfer: false, voidPendingTransfer: false },
+    flags: {
+      linked: false,
+      pending: false,
+      postPendingTransfer: false,
+      voidPendingTransfer: false,
+    },
     pendingId: null,
     timeoutSeconds: 0,
     reference: null,

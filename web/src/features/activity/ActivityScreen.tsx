@@ -78,7 +78,7 @@ export function ActivityScreen() {
             role="region"
             aria-label="Activity log table, scrollable"
           >
-            <table className="data">
+            <table className="data" data-perf="activity">
               <caption className="visually-hidden">Activity log, newest first</caption>
               <thead>
                 <tr>

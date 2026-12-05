@@ -2,10 +2,10 @@ import { ApiProblem, CLIENT_CODES } from './problem';
 
 /** Human wording for every result code in docs/API.md (plus client-side failure codes). */
 export const RESULT_MESSAGES: Readonly<Record<string, string>> = {
-  created: 'The transfer was recorded.',
-  exists: 'This transfer was already recorded. Nothing changed.',
+  created: 'It was recorded.',
+  exists: 'This was already recorded. Nothing changed.',
   exists_with_different_fields:
-    'A transfer with this id already exists but with different details. Start a new transfer.',
+    'Something with this id already exists with different details. Start again with a new id.',
   id_must_not_be_nil: 'The transfer id must not be the all-zero id.',
   flags_are_mutually_exclusive:
     'These transfer options cannot be combined (pending, post and void are mutually exclusive).',

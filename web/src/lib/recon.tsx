@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { api } from './api/client';
 import type { Reconciliation } from './api/models';
 import { ApiProblem } from './api/problem';
@@ -61,7 +69,10 @@ export function ReconProvider({
     };
   }, [run, pollMs]);
 
-  const value = useMemo(() => ({ result, checking, error, check }), [result, checking, error, check]);
+  const value = useMemo(
+    () => ({ result, checking, error, check }),
+    [result, checking, error, check],
+  );
   return <ReconContext.Provider value={value}>{children}</ReconContext.Provider>;
 }
 

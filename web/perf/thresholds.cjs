@@ -24,10 +24,19 @@ module.exports = Object.fromEntries(
       matchingUrlPattern,
       assertions: {
         'categories:performance': ['error', { minScore: score, aggregationMethod: 'median-run' }],
-        'cumulative-layout-shift': ['error', { maxNumericValue: cls, aggregationMethod: 'median-run' }],
-        'largest-contentful-paint': ['error', { maxNumericValue: lcp, aggregationMethod: 'median-run' }],
+        'cumulative-layout-shift': [
+          'error',
+          { maxNumericValue: cls, aggregationMethod: 'median-run' },
+        ],
+        'largest-contentful-paint': [
+          'error',
+          { maxNumericValue: lcp, aggregationMethod: 'median-run' },
+        ],
         'total-blocking-time': ['error', { maxNumericValue: tbt, aggregationMethod: 'median-run' }],
-        'total-byte-weight': ['error', { maxNumericValue: MAX_BYTES, aggregationMethod: 'median-run' }],
+        'total-byte-weight': [
+          'error',
+          { maxNumericValue: MAX_BYTES, aggregationMethod: 'median-run' },
+        ],
       },
     })),
   ]),

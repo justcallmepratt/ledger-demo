@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Loading } from '@/components/Loading';
 import { Money } from '@/components/Money';
 import { Pane } from '@/components/Pane';
@@ -12,9 +12,10 @@ import type { Account, BalanceSnapshot, Transfer } from '@/lib/api/models';
 import { ApiProblem } from '@/lib/api/problem';
 import { useLedgers } from '@/lib/ledgers';
 import { shortId } from '@/lib/ids';
-import { netMinor } from '@/lib/money';
+import { netMinor, parseMinor } from '@/lib/money';
 import { formatTimestamp } from '@/lib/time';
 import { usePager, type Pager } from '@/lib/use-pager';
+import styles from './AccountDetail.module.css';
 import { FlagCodes } from './FlagCodes';
 
 export const PAGE_SIZE = 25;
@@ -157,8 +158,8 @@ function AccountPane({ account: a }: { account: Account }) {
         </dd>
       </dl>
       <p className="muted">
-        Net = credits − debits. DR: this account is the debit side (money out). CR: it is the credit
-        side (money in).
+        Net = credits − debits. Debit: this account is the debit side (money out). Credit: it is the
+        credit side (money in).
       </p>
     </Pane>
   );
@@ -186,11 +187,73 @@ function MoreKey<T>({ pager, what }: { pager: Pager<T>; what: string }) {
   );
 }
 
+/**
+ * Whether a stored transfer moved this account's posted balance when it was recorded. A
+ * two-phase hold (pending flag) and its void never do; a plain transfer and the post of a
+ * hold do. The hold row keeps its own amount but its effect lands on the post row.
+ */
+export function movesPostedBalance(t: Transfer): boolean {
+  return !t.flags.pending && !t.flags.voidPendingTransfer;
+}
+
+/**
+ * Running posted balance (credits − debits) after each row, for rows served newest first,
+ * worked back from the account's current posted balance. Rows that did not move the posted
+ * balance get null. BigInt throughout; amounts are minor-unit strings.
+ */
+export function runningBalances(
+  rows: readonly Transfer[],
+  accountId: string,
+  currentPosted: string,
+): (string | null)[] {
+  let running = parseMinor(currentPosted);
+  return rows.map((t) => {
+    if (!movesPostedBalance(t)) return null;
+    const after = running;
+    const amount = parseMinor(t.amount);
+    running = directionFor(t, accountId) === 'debit' ? running + amount : running - amount;
+    return after.toString();
+  });
+}
+
+/**
+ * Names of the given accounts, fetched once each. Unknown or failed lookups are left out so
+ * the caller falls back to the short id.
+ */
+function useAccountNames(ids: readonly string[]): ReadonlyMap<string, string> {
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const asked = useRef(new Map<string, AbortController>());
+  const key = Array.from(new Set(ids)).sort().join(',');
+
+  useEffect(() => {
+    if (key === '') return;
+    const ctrl = new AbortController();
+    for (const id of key.split(',')) {
+      const prev = asked.current.get(id);
+      if (prev && !prev.signal.aborted) continue;
+      asked.current.set(id, ctrl);
+      api.account(id, ctrl.signal).then(
+        (a) => {
+          if (!ctrl.signal.aborted) setNames((m) => new Map(m).set(id, a.name));
+        },
+        () => {
+          // No name: the short id is shown instead.
+        },
+      );
+    }
+    return () => ctrl.abort();
+  }, [key]);
+
+  return names;
+}
+
 function TransferHistory({ account }: { account: Account }) {
   const id = account.id;
   const pager = usePager<Transfer>(id, (cursor, signal) =>
     api.accountTransfers(id, { limit: PAGE_SIZE, cursor }, signal),
   );
+  const names = useAccountNames(pager.items.map((t) => counterpartyOf(t, id)));
+  const captionId = useId();
 
   let body: React.ReactNode;
   if (pager.status === 'loading') {
@@ -205,6 +268,13 @@ function TransferHistory({ account }: { account: Account }) {
   } else if (pager.isEmpty) {
     body = <p className="state">No transfers touch this account yet.</p>;
   } else {
+    const balances = runningBalances(
+      pager.items,
+      id,
+      netMinor(account.creditsPosted, account.debitsPosted),
+    );
+    const partial = pager.hasMore;
+    const balanceLabel = partial ? 'Derived balance' : 'Balance';
     body = (
       <div
         className="table-wrap"
@@ -212,54 +282,68 @@ function TransferHistory({ account }: { account: Account }) {
         role="region"
         aria-label="Transfer history, scrollable"
       >
-        <table className="data">
-          <caption>
-            Newest first. Direction is relative to this account: DR = debit (money out), CR = credit
-            (money in).
+        <table
+          className={`data ${styles.register}`}
+          aria-label="Transfers table, cheque register for this account"
+          aria-describedby={captionId}
+        >
+          <caption id={captionId}>
+            Newest first. Debit = money out of this account, Credit = money in. {balanceLabel} is
+            the posted balance (credits − debits) after each row, worked back from the
+            account&apos;s current posted balance
+            {partial ? '; older transfers are not loaded yet' : ''}. — means the row did not move
+            the posted balance (a hold or a void); a hold counts on the row that posts it.
           </caption>
           <thead>
             <tr>
-              <th scope="col" className="num">
-                Seq
-              </th>
-              <th scope="col">Time (UTC)</th>
-              <th scope="col">Dir</th>
+              <th scope="col">Date (UTC)</th>
+              <th scope="col">Ref</th>
               <th scope="col">Counterparty</th>
               <th scope="col" className="num">
-                Amount
+                Debit
               </th>
-              <th scope="col">Status</th>
-              <th scope="col">Reference</th>
+              <th scope="col">Clr</th>
+              <th scope="col" className="num">
+                Credit
+              </th>
+              <th scope="col" className="num">
+                {balanceLabel}
+              </th>
             </tr>
           </thead>
           <tbody>
-            {pager.items.map((t) => {
+            {pager.items.map((t, i) => {
               const out = directionFor(t, id) === 'debit';
               const other = counterpartyOf(t, id);
+              const balance = balances[i] ?? null;
+              const amount = <Money minor={t.amount} ledger={account.ledger} />;
               return (
-                <tr key={t.id}>
-                  <th scope="row" className="num">
-                    {t.seq}
+                <tr key={t.id} className={balance === null ? styles.unposted : undefined}>
+                  <td className={styles.date}>{formatTimestamp(t.timestamp)}</td>
+                  <th scope="row" className={styles.ref} title={`${t.id} · seq ${t.seq}`}>
+                    {shortId(t.id)}
                   </th>
-                  <td>{formatTimestamp(t.timestamp)}</td>
-                  <td>
-                    <span aria-hidden="true">{out ? 'DR' : 'CR'}</span>
-                    <span className="visually-hidden">{out ? 'Debit (out)' : 'Credit (in)'}</span>
-                  </td>
                   <td>
                     <Link href={accountHref(other)} title={other}>
-                      {shortId(other)}
+                      {names.get(other) ?? shortId(other)}
                     </Link>
+                    {t.reference ? <span className={styles.memo}>{t.reference}</span> : null}
                   </td>
-                  <td className="num">
-                    <span className="visually-hidden">{out ? 'minus ' : 'plus '}</span>
-                    <span aria-hidden="true">{out ? '−' : '+'}</span>
-                    <Money minor={t.amount} ledger={t.ledger} />
-                  </td>
+                  <td className={`num ${styles.debit}`}>{out ? amount : null}</td>
                   <td>
                     <StatusTag status={transferStatus(t)} />
                   </td>
-                  <td>{t.reference ?? <span className="muted">—</span>}</td>
+                  <td className={`num ${styles.credit}`}>{out ? null : amount}</td>
+                  <td className={`num ${styles.balance}`}>
+                    {balance === null ? (
+                      <>
+                        <span aria-hidden="true">—</span>
+                        <span className="visually-hidden">Not posted</span>
+                      </>
+                    ) : (
+                      <Money minor={balance} ledger={account.ledger} />
+                    )}
+                  </td>
                 </tr>
               );
             })}

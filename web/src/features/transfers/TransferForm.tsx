@@ -16,7 +16,7 @@ import { useLedgers } from '@/lib/ledgers';
 import { useNotices } from '@/lib/notices';
 import { useReceipt } from '@/lib/receipt';
 import { createTransferBatch, isBatchSuccess, type BatchItemResult } from './batch';
-import { BasketResults, BasketTable } from './Basket';
+import { BasketJobLog, BasketTable } from './Basket';
 import { Field } from './Field';
 import {
   accountLabel,
@@ -45,8 +45,20 @@ type Action = 'transfer' | 'pending' | 'post' | 'void' | 'basket';
 
 type Result =
   | { kind: 'recorded'; action: Action; replay: boolean; transfer: Transfer }
-  | { kind: 'error'; action: Action; problem: ApiProblem }
-  | { kind: 'basket'; ok: boolean; results: BatchItemResult[]; lines: BasketLine[] };
+  | {
+      kind: 'error';
+      action: Action;
+      problem: ApiProblem;
+      /** For a failed basket request: the lines sent and when. */
+      basket?: { lines: BasketLine[]; submittedAt: Date };
+    }
+  | {
+      kind: 'basket';
+      ok: boolean;
+      results: BatchItemResult[];
+      lines: BasketLine[];
+      submittedAt: Date;
+    };
 
 interface LookupResult {
   id: string;
@@ -267,7 +279,11 @@ export function TransferForm() {
         replay ? 'exists' : 'created',
       );
       // Posted money moved: print the receipt. Not for holds, voids or replays.
-      if (!replay && (action === 'transfer' || action === 'post')) receipt.print(value);
+      if (!replay && (action === 'transfer' || action === 'post'))
+        receipt.print(value, {
+          debit: accounts.find((a) => a.id === value.debitAccountId)?.name,
+          credit: accounts.find((a) => a.id === value.creditAccountId)?.name,
+        });
       // Success: the next send is a different transfer, so it gets a different id.
       setTransferId(newUuid());
       setValues((v) => ({
@@ -329,6 +345,7 @@ export function TransferForm() {
       return;
     }
     const lines = basket;
+    const submittedAt = new Date();
     busyRef.current = true;
     setBusy(true);
     try {
@@ -336,7 +353,7 @@ export function TransferForm() {
       const ok = results.every((r) => isBatchSuccess(r.code));
       setRetrying(false);
       setBasketError(null);
-      setResult({ kind: 'basket', ok, results, lines });
+      setResult({ kind: 'basket', ok, results, lines, submittedAt });
       if (ok) {
         const replay = results.every((r) => r.code === 'exists');
         notices.success(
@@ -351,7 +368,7 @@ export function TransferForm() {
       const problem = ApiProblem.from(e);
       // The basket and its ids are kept, so a retry cannot apply anything twice.
       setRetrying(problem.retryable);
-      setResult({ kind: 'error', action: 'basket', problem });
+      setResult({ kind: 'error', action: 'basket', problem, basket: { lines, submittedAt } });
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -663,7 +680,12 @@ export function TransferForm() {
             <strong>{r.ok ? 'Basket recorded' : 'Basket not recorded'}</strong>
           </p>
           {r.ok ? null : <p>One line was rejected, so no line of the linked basket was applied.</p>}
-          <BasketResults results={r.results} lines={r.lines} />
+          <BasketJobLog
+            lines={r.lines}
+            accounts={accounts}
+            submittedAt={r.submittedAt}
+            outcome={{ results: r.results }}
+          />
         </div>
       );
     }
@@ -684,6 +706,14 @@ export function TransferForm() {
                 </li>
               ))}
             </ul>
+          ) : null}
+          {r.basket ? (
+            <BasketJobLog
+              lines={r.basket.lines}
+              accounts={accounts}
+              submittedAt={r.basket.submittedAt}
+              outcome={{ problem: r.problem }}
+            />
           ) : null}
           {r.problem.retryable ? (
             <p className="field__hint">{SAME_ID_NOTE.replace('{label}', RETRY_LABEL[r.action])}</p>

@@ -12,7 +12,9 @@ describe('usePager', () => {
     const fetchPage = (cursor: string | null) => {
       calls.push(cursor);
       const p = map[cursor ?? 'first'];
-      return p ? Promise.resolve(p) : Promise.reject(new ApiProblem({ status: 500, code: 'server_error' }));
+      return p
+        ? Promise.resolve(p)
+        : Promise.reject(new ApiProblem({ status: 500, code: 'server_error' }));
     };
     return { calls, fetchPage };
   }
@@ -49,7 +51,9 @@ describe('usePager', () => {
   });
 
   it('is empty and in error state as appropriate', async () => {
-    const empty = renderHook(() => usePager('k', () => Promise.resolve({ items: [], nextCursor: null })));
+    const empty = renderHook(() =>
+      usePager('k', () => Promise.resolve({ items: [], nextCursor: null })),
+    );
     await waitFor(() => expect(empty.result.current.isEmpty).toBe(true));
     const failing = renderHook(() => usePager('k', () => Promise.reject(new Error('x'))));
     await waitFor(() => expect(failing.result.current.status).toBe('error'));
@@ -57,9 +61,12 @@ describe('usePager', () => {
   });
 
   it('reloads when the key changes and supports local remove/prepend', async () => {
-    const { result, rerender } = renderHook(({ k }) => usePager(k, () => Promise.resolve({ items: [k], nextCursor: null })), {
-      initialProps: { k: 'a' },
-    });
+    const { result, rerender } = renderHook(
+      ({ k }) => usePager(k, () => Promise.resolve({ items: [k], nextCursor: null })),
+      {
+        initialProps: { k: 'a' },
+      },
+    );
     await waitFor(() => expect(result.current.items).toEqual(['a']));
     act(() => result.current.prepend('z'));
     expect(result.current.items).toEqual(['z', 'a']);

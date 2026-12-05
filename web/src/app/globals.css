@@ -138,6 +138,8 @@ a:hover {
   position: relative;
   display: grid;
   grid-template-rows: auto auto 1fr auto;
+  /* One column no wider than the frame, so the ticker tape cannot stretch the page. */
+  grid-template-columns: minmax(0, 1fr);
   margin: var(--space-2);
   min-height: calc(100vh - 2 * var(--space-2));
   border: 2px solid var(--line);

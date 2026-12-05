@@ -61,7 +61,9 @@ function TapeItem({ item }: { item: ActivityItem }) {
     <li>
       <span>{GLYPH[item.type] ?? '·'}</span>
       <span>{item.summary}</span>
-      {item.amount !== null ? <span className="num">{format(item.amount, item.ledger)}</span> : null}
+      {item.amount !== null ? (
+        <span className="num">{format(item.amount, item.ledger)}</span>
+      ) : null}
     </li>
   );
 }

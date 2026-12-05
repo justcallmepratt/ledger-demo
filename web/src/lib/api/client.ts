@@ -1,8 +1,11 @@
+import { inflight } from '../inflight';
+import { DEMO_MODE, demoFetch } from '../demo';
 import { ApiProblem } from './problem';
 import type {
   Account,
   AccountCreate,
   ActivityItem,
+  BatchItemResult,
   BalanceSnapshot,
   Ledger,
   Page,
@@ -50,29 +53,37 @@ async function readBody(res: Response): Promise<unknown> {
   }
 }
 
-/** One request. Resolves with the parsed body and status; every failure is an ApiProblem. */
+/**
+ * One request. Resolves with the parsed body and status; every failure is an ApiProblem.
+ * Counted in lib/inflight while it runs (drives the WAIT mode in the header).
+ */
 async function request<T>(
   path: string,
   init: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<{ status: number; body: T }> {
-  let res: Response;
+  inflight.begin();
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      method: init.method ?? 'GET',
-      headers:
-        init.body === undefined
-          ? { Accept: ACCEPT }
-          : { Accept: ACCEPT, 'Content-Type': 'application/json' },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: init.signal,
-    });
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw ApiProblem.network();
+    let res: Response;
+    try {
+      res = await (DEMO_MODE ? demoFetch : fetch)(`${API_BASE}${path}`, {
+        method: init.method ?? 'GET',
+        headers:
+          init.body === undefined
+            ? { Accept: ACCEPT }
+            : { Accept: ACCEPT, 'Content-Type': 'application/json' },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: init.signal,
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') throw e;
+      throw ApiProblem.network();
+    }
+    const body = await readBody(res);
+    if (!res.ok) throw ApiProblem.fromResponse(res.status, body);
+    return { status: res.status, body: body as T };
+  } finally {
+    inflight.end();
   }
-  const body = await readBody(res);
-  if (!res.ok) throw ApiProblem.fromResponse(res.status, body);
-  return { status: res.status, body: body as T };
 }
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -122,6 +133,18 @@ export const api = {
     ),
 
   createTransfer: (body: TransferCreate) => write<Transfer>('/transfers', body),
+
+  /** `POST /transfers/batch` with 1–100 transfers: always 200, one result per item. */
+  async createTransferBatch(transfers: TransferCreate[]): Promise<BatchItemResult[]> {
+    const { status, body } = await request<{ results?: unknown }>('/transfers/batch', {
+      method: 'POST',
+      body: { transfers },
+    });
+    if (!Array.isArray(body?.results)) {
+      throw new ApiProblem({ status, code: 'unknown_error', detail: null });
+    }
+    return body.results as BatchItemResult[];
+  },
 
   transfer: (id: string, signal?: AbortSignal) => get<Transfer>(`/transfers/${enc(id)}`, signal),
 

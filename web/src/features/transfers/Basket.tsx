@@ -3,10 +3,21 @@
 import { Pane } from '@/components/Pane';
 import { REJECTED, StatusTag, transferStatus, type Status } from '@/components/StatusTag';
 import type { Account } from '@/lib/api/models';
+import type { ApiProblem } from '@/lib/api/problem';
 import { messageForCode } from '@/lib/api/result-codes';
 import { shortId } from '@/lib/ids';
 import { useLedgers } from '@/lib/ledgers';
-import { isBatchSuccess, type BatchItemResult } from './batch';
+import type { BatchItemResult } from './batch';
+import styles from './Basket.module.css';
+import {
+  formatReturnCode,
+  jobHeader,
+  jobSummary,
+  lineLabel,
+  problemReturnCode,
+  returnCode,
+  type ReturnCode,
+} from './jobLog';
 import { MAX_BASKET, type BasketLine } from './ticket';
 
 function accountName(accounts: Account[], id: string): string {
@@ -84,60 +95,157 @@ export function BasketTable({
 }
 
 const POSTED: Status = { tone: 'good', glyph: '●', word: 'Posted' };
+const ROLLED_BACK: Status = { tone: 'muted', glyph: '○', word: 'Rolled back' };
+const UNCONFIRMED: Status = { tone: 'neutral', glyph: '◆', word: 'Unconfirmed' };
 
-/** One row per basket line: posted, or REJECTED with the item's own code. */
-export function BasketResults({
-  results,
+interface JobRow {
+  index: number;
+  id: string;
+  rc: ReturnCode;
+  code: string;
+  detail: string | null;
+  status: Status;
+  /** True for the line whose own rejection stopped the chain. */
+  culprit: boolean;
+  amount: string;
+  ledger: number;
+  debitAccountId: string;
+  creditAccountId: string;
+}
+
+function rowsFromResults(results: BatchItemResult[], lines: BasketLine[]): JobRow[] {
+  return results.map((r) => {
+    const line = lines[r.index];
+    const rc = returnCode(r.code);
+    const status =
+      rc === 0
+        ? r.transfer
+          ? transferStatus(r.transfer)
+          : POSTED
+        : rc === 4
+          ? ROLLED_BACK
+          : rc === 12
+            ? UNCONFIRMED
+            : REJECTED;
+    const src = r.transfer ?? line;
+    return {
+      index: r.index,
+      id: r.id,
+      rc,
+      code: r.code,
+      detail: r.detail,
+      status,
+      culprit: rc === 8,
+      amount: src?.amount ?? '',
+      ledger: src?.ledger ?? 0,
+      debitAccountId: src?.debitAccountId ?? '',
+      creditAccountId: src?.creditAccountId ?? '',
+    };
+  });
+}
+
+function rowsFromProblem(problem: ApiProblem, lines: BasketLine[]): JobRow[] {
+  const rc = problemReturnCode(problem);
+  return lines.map((l, index) => ({
+    index,
+    id: l.id,
+    rc,
+    code: problem.code,
+    detail: null,
+    status: rc === 12 ? UNCONFIRMED : REJECTED,
+    culprit: false,
+    amount: l.amount,
+    ledger: l.ledger,
+    debitAccountId: l.debitAccountId,
+    creditAccountId: l.creditAccountId,
+  }));
+}
+
+/**
+ * The outcome of a linked basket as a batch job log: a header, one row per line with its
+ * return code (see jobLog.ts), and a closing summary line. The summary sits inside the
+ * page's polite result region, so it is announced.
+ */
+export function BasketJobLog({
   lines,
+  accounts,
+  submittedAt,
+  outcome,
 }: {
-  results: BatchItemResult[];
   lines: BasketLine[];
+  accounts: Account[];
+  submittedAt: Date;
+  outcome: { results: BatchItemResult[] } | { problem: ApiProblem };
 }) {
   const { format } = useLedgers();
+  const rows =
+    'results' in outcome
+      ? rowsFromResults(outcome.results, lines)
+      : rowsFromProblem(outcome.problem, lines);
+  const summary =
+    'results' in outcome
+      ? jobSummary({ results: outcome.results })
+      : jobSummary({ failedRc: problemReturnCode(outcome.problem), total: lines.length });
+  const allApplied = rows.length > 0 && rows.every((r) => r.rc === 0);
+
   return (
-    <div className="table-wrap">
-      <table className="data">
-        <caption className="visually-hidden">Basket results</caption>
-        <thead>
-          <tr>
-            <th scope="col">Line</th>
-            <th scope="col">Id</th>
-            <th scope="col" className="num">
-              Amount
-            </th>
-            <th scope="col">Status</th>
-            <th scope="col">Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {results.map((r) => {
-            const line = lines[r.index];
-            const ok = isBatchSuccess(r.code);
-            const status = ok ? (r.transfer ? transferStatus(r.transfer) : POSTED) : REJECTED;
-            return (
-              <tr key={`${r.index}:${r.id}`}>
-                <td>{r.index + 1}</td>
+    <div className={styles.job}>
+      <p className={styles.banner}>{jobHeader(submittedAt, rows.length)}</p>
+      <div className="table-wrap">
+        <table className={`data ${styles.log}`}>
+          <caption className="visually-hidden">Basket job log</caption>
+          <thead>
+            <tr>
+              <th scope="col">Line</th>
+              <th scope="col">Return code</th>
+              <th scope="col">Status</th>
+              <th scope="col">Code</th>
+              <th scope="col" className="num">
+                Amount
+              </th>
+              <th scope="col">Route</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr
+                key={`${r.index}:${r.id}`}
+                className={r.culprit ? styles.culprit : undefined}
+                data-rc={r.rc}
+              >
+                <th scope="row" className={styles.line}>
+                  {lineLabel(r.index)}
+                  {r.culprit ? <span className="visually-hidden"> (failed line)</span> : null}
+                </th>
+                <td className={styles.rc}>{formatReturnCode(r.rc)}</td>
                 <td>
-                  <code>{shortId(r.id)}</code>
-                </td>
-                <td className="num">
-                  {r.transfer
-                    ? format(r.transfer.amount, r.transfer.ledger)
-                    : line
-                      ? format(line.amount, line.ledger)
-                      : '—'}
-                </td>
-                <td>
-                  <StatusTag status={status} />
+                  <StatusTag status={r.status} />
                 </td>
                 <td>
-                  {messageForCode(r.code, r.detail)} <code>{r.code}</code>
+                  {r.rc === 0 ? null : <code className={styles.code}>{r.code}</code>}
+                  {r.rc === 0 ? null : (
+                    <span className={styles.message}>{messageForCode(r.code, r.detail)}</span>
+                  )}
+                </td>
+                <td className="num">{r.amount === '' ? '—' : format(r.amount, r.ledger)}</td>
+                <td className={styles.route}>
+                  {r.debitAccountId === '' ? (
+                    '—'
+                  ) : (
+                    <>
+                      {accountName(accounts, r.debitAccountId)}
+                      <span aria-hidden="true">→</span>
+                      <span className="visually-hidden"> to </span>
+                      {accountName(accounts, r.creditAccountId)}
+                    </>
+                  )}
                 </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={`${styles.banner} ${allApplied ? styles.ended : styles.failed}`}>{summary}</p>
     </div>
   );
 }

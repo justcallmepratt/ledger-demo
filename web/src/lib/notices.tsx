@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 export type NoticeKind = 'success' | 'info' | 'error';
 
@@ -43,7 +51,11 @@ export function NoticeProvider({ children }: { children: React.ReactNode }) {
     (kind: NoticeKind, message: string, code?: string) => {
       const id = nextId.current++;
       setNotices((all) => [...all, { id, kind, message, code }].slice(-NOTICE_MAX));
-      if (kind !== 'error') timers.current.set(id, setTimeout(() => dismiss(id), NOTICE_TTL_MS));
+      if (kind !== 'error')
+        timers.current.set(
+          id,
+          setTimeout(() => dismiss(id), NOTICE_TTL_MS),
+        );
       return id;
     },
     [dismiss],

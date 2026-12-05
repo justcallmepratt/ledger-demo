@@ -1,5 +1,6 @@
 import { ACTIVITY_STREAM_URL, api } from './api/client';
 import type { ActivityItem } from './api/models';
+import { DEMO_MODE, demoEventSourceFactory } from './demo';
 
 export const FEED_CAP = 200;
 export const INITIAL_LIMIT = 50;
@@ -39,7 +40,7 @@ export interface FeedDeps {
 
 const defaultDeps: FeedDeps = {
   recent: (limit) => api.activity(limit),
-  makeSource: browserEventSource,
+  makeSource: DEMO_MODE ? demoEventSourceFactory : browserEventSource,
 };
 
 /**

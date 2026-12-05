@@ -5,7 +5,12 @@ import { ActivityFeed, type FeedState } from './activity-feed';
 
 const FeedContext = createContext<ActivityFeed | null>(null);
 
-const SERVER_STATE: FeedState = { items: [], status: 'connecting', loaded: false, loadFailed: false };
+const SERVER_STATE: FeedState = {
+  items: [],
+  status: 'connecting',
+  loaded: false,
+  loadFailed: false,
+};
 
 /**
  * One live feed for the whole app: the ticker tape and the activity page share a single SSE

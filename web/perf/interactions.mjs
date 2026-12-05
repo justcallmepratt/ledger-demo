@@ -31,12 +31,19 @@ const SSE_EVENTS = Number(opt('sse-events', 1000));
 const OUT = opt('out', '');
 
 // ---- stats --------------------------------------------------------------------------------
-const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))];
+const pct = (sorted, p) =>
+  sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))];
 function stats(values) {
   const s = [...values].sort((a, b) => a - b);
   if (s.length === 0) return { n: 0 };
   const r = (x) => Math.round(x * 10) / 10;
-  return { n: s.length, p50: r(pct(s, 50)), p95: r(pct(s, 95)), p99: r(pct(s, 99)), max: r(s[s.length - 1]) };
+  return {
+    n: s.length,
+    p50: r(pct(s, 50)),
+    p95: r(pct(s, 95)),
+    p99: r(pct(s, 99)),
+    max: r(s[s.length - 1]),
+  };
 }
 
 // ---- Chrome + CDP -------------------------------------------------------------------------
@@ -46,9 +53,17 @@ async function launchChrome() {
   const proc = spawn(
     bin,
     [
-      '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run',
-      '--disable-extensions', '--mute-audio', '--window-size=1350,940',
-      '--remote-debugging-port=0', `--user-data-dir=${dir}`, 'about:blank',
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--no-first-run',
+      '--disable-extensions',
+      '--mute-audio',
+      '--window-size=1350,940',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${dir}`,
+      'about:blank',
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
@@ -66,7 +81,9 @@ async function launchChrome() {
     proc.on('exit', (c) => reject(new Error(`Chrome exited early (${c})`)));
   });
   const port = new URL(wsUrl).port;
-  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+  const target = await (
+    await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })
+  ).json();
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((res, rej) => {
     ws.onopen = res;
@@ -91,25 +108,38 @@ async function launchChrome() {
       pending.set(n, { resolve, reject });
       ws.send(JSON.stringify({ id: n, method, params }));
     });
-  const once = (method) => new Promise((res) => {
-    const l = (p) => {
-      listeners.set(method, (listeners.get(method) ?? []).filter((x) => x !== l));
-      res(p);
-    };
-    listeners.set(method, [...(listeners.get(method) ?? []), l]);
-  });
+  const once = (method) =>
+    new Promise((res) => {
+      const l = (p) => {
+        listeners.set(
+          method,
+          (listeners.get(method) ?? []).filter((x) => x !== l),
+        );
+        res(p);
+      };
+      listeners.set(method, [...(listeners.get(method) ?? []), l]);
+    });
   const close = () => {
-    try { ws.close(); } catch {}
+    try {
+      ws.close();
+    } catch {}
     proc.kill('SIGKILL');
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} // Chrome may still be exiting
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {} // Chrome may still be exiting
   };
   return { send, once, close };
 }
 
 /** Runs `expression` in the page; the expression may return a promise. */
 async function evaluate(cdp, expression) {
-  const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  const r = await cdp.send('Runtime.evaluate', {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  if (r.exceptionDetails)
+    throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 }
 
@@ -165,16 +195,28 @@ const PAGE_SCRIPT = `(() => {
 })();`;
 
 const SEL = {
-  accountRows: '[aria-label^="Accounts table"] tbody tr',
+  accountRows: 'table[data-perf="accounts"] tbody tr',
   transferRows: '[aria-label^="Transfers table"] tbody tr',
-  feedItems: 'ul[aria-label="Activity feed"] li',
+  feedItems: 'table[data-perf="activity"] tbody tr',
   options: 'select option',
 };
 const NAV = {
-  dashboard: { link: 'nav a[href="/"]', ready: `__perf.text('h1') === 'Ledger dashboard' && __perf.count('${SEL.accountRows}') >= 50` },
-  activity: { link: 'nav a[href="/activity"]', ready: `__perf.text('h1') === 'Live activity' && __perf.count('${SEL.feedItems}') >= 50` },
-  transfer: { link: 'nav a[href="/transfers/new"]', ready: `__perf.text('h1') === 'New transfer' && __perf.count('select option') >= 400` },
-  account: { link: `${SEL.accountRows}:first-child th a`, ready: `__perf.text('h1') === 'Alice wallet 000' && __perf.count('${SEL.transferRows}') >= 1` },
+  dashboard: {
+    link: 'nav a[href="/"]',
+    ready: `__perf.text('h1') === 'Dashboard' && __perf.count('${SEL.accountRows}') >= 50`,
+  },
+  activity: {
+    link: 'nav a[href="/activity"]',
+    ready: `__perf.text('h1') === 'Live activity' && __perf.count('${SEL.feedItems}') >= 50`,
+  },
+  transfer: {
+    link: 'nav a[href="/transfers/new"]',
+    ready: `__perf.text('h1') === 'New transfer' && __perf.count('select option') >= 400`,
+  },
+  account: {
+    link: `${SEL.accountRows}:first-child th a`,
+    ready: `__perf.text('h1') === 'Alice wallet 000' && __perf.count('${SEL.transferRows}') >= 1`,
+  },
 };
 
 async function navigate(cdp, path) {
@@ -183,7 +225,10 @@ async function navigate(cdp, path) {
   await loaded;
 }
 const click = (cdp, spec) =>
-  evaluate(cdp, `__perf.timed(() => document.querySelector(${JSON.stringify(spec.link)}).click(), () => ${spec.ready})`);
+  evaluate(
+    cdp,
+    `__perf.timed(() => document.querySelector(${JSON.stringify(spec.link)}).click(), () => ${spec.ready})`,
+  );
 
 // ---- scenarios ----------------------------------------------------------------------------
 async function routeNavigation(cdp) {
@@ -204,9 +249,11 @@ async function sse(cdp, rate) {
   const q = encodeURIComponent(`rate=${rate}&count=${SSE_EVENTS}`);
   await navigate(cdp, `/activity?s=${q}`);
   // Record, per event, when its row reaches the DOM and the next completed frame.
-  await evaluate(cdp, `(async () => {
+  await evaluate(
+    cdp,
+    `(async () => {
     const P = __perf;
-    await P.until(() => document.querySelector('ul[aria-label="Activity feed"]'));
+    await P.until(() => document.querySelector('table[data-perf="activity"] tbody'));
     P.longTasks.length = 0;
     new MutationObserver((records) => {
       for (const r of records) for (const n of r.addedNodes) {
@@ -217,15 +264,21 @@ async function sse(cdp, rate) {
           requestAnimationFrame(() => requestAnimationFrame(() => { P.painted[m[1]] = performance.now(); }));
         }
       }
-    }).observe(document.querySelector('ul[aria-label="Activity feed"]'), { childList: true });
+    }).observe(document.querySelector('table[data-perf="activity"] tbody'), { childList: true });
     return true;
-  })()`);
+  })()`,
+  );
   const expected = SSE_EVENTS;
   const waitMs = (expected / rate) * 1000 + 8000;
-  await evaluate(cdp, `__perf.until(() => Object.keys(__perf.arrive).length >= ${expected} - 1 && Object.values(__perf.painted).every((v) => v > 0), ${waitMs})`)
-    .catch(() => {});
+  await evaluate(
+    cdp,
+    `__perf.until(() => Object.keys(__perf.arrive).length >= ${expected} - 1 && Object.values(__perf.painted).every((v) => v > 0), ${waitMs})`,
+  ).catch(() => {});
   await new Promise((r) => setTimeout(r, 500));
-  const data = await evaluate(cdp, 'JSON.stringify({ a: __perf.arrive, p: __perf.painted, l: __perf.longTasks })');
+  const data = await evaluate(
+    cdp,
+    'JSON.stringify({ a: __perf.arrive, p: __perf.painted, l: __perf.longTasks })',
+  );
   const { a, p, l } = JSON.parse(data);
   const lat = [];
   let missed = 0;
@@ -236,7 +289,11 @@ async function sse(cdp, rate) {
   const lt = l.filter((d) => d >= 50);
   return {
     stats: { ...stats(lat), received: Object.keys(a).length, notRendered: missed },
-    longTasks: { count: lt.length, totalMs: Math.round(lt.reduce((s, d) => s + d, 0)), blockingMs: Math.round(lt.reduce((s, d) => s + d - 50, 0)) },
+    longTasks: {
+      count: lt.length,
+      totalMs: Math.round(lt.reduce((s, d) => s + d, 0)),
+      blockingMs: Math.round(lt.reduce((s, d) => s + d - 50, 0)),
+    },
   };
 }
 
@@ -249,12 +306,18 @@ async function loadMore(cdp) {
     let rows = 50;
     const clicks = [];
     for (;;) {
-      const has = await evaluate(cdp, `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Load more')`);
+      const has = await evaluate(
+        cdp,
+        `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Load more')`,
+      );
       if (!has) break;
       const want = rows + 50;
-      const ms = await evaluate(cdp, `__perf.timed(
+      const ms = await evaluate(
+        cdp,
+        `__perf.timed(
         () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Load more').click(),
-        () => __perf.count('${SEL.accountRows}') >= ${want})`);
+        () => __perf.count('${SEL.accountRows}') >= ${want})`,
+      );
       rows = want;
       clicks.push(ms);
     }
@@ -273,10 +336,18 @@ try {
   await cdp.send('Runtime.enable');
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SCRIPT });
   if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
-  const result = { url: BASE, cpuThrottle: CPU, chrome: (await cdp.send('Browser.getVersion')).product, metrics: {} };
+  const result = {
+    url: BASE,
+    cpuThrottle: CPU,
+    chrome: (await cdp.send('Browser.getVersion')).product,
+    metrics: {},
+  };
   Object.assign(result.metrics, await routeNavigation(cdp));
   Object.assign(result.metrics, await loadMore(cdp));
-  for (const [name, rate] of [['sse-steady', 20], ['sse-burst', 500]]) {
+  for (const [name, rate] of [
+    ['sse-steady', 20],
+    ['sse-burst', 500],
+  ]) {
     const r = await sse(cdp, rate);
     result.metrics[name] = r.stats;
     result.metrics[`${name}:long-tasks`] = r.longTasks;

@@ -1,10 +1,16 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import type { Account, BalanceSnapshot, Transfer } from '@/lib/api/models';
+import type { Account, BalanceSnapshot, Ledger, Transfer } from '@/lib/api/models';
 import { expectNoA11yViolations } from '@/test/axe';
 import { account, mockFetch, problemBody, transfer, USD } from '@/test/fixtures';
 import { renderApp, resetNav } from '@/test/render';
-import { AccountDetail, counterpartyOf, directionFor } from './AccountDetail';
+import {
+  AccountDetail,
+  counterpartyOf,
+  directionFor,
+  movesPostedBalance,
+  runningBalances,
+} from './AccountDetail';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -54,16 +60,26 @@ function snap(n: number): BalanceSnapshot {
   };
 }
 
+const JPY: Ledger = { id: 392, currency: 'JPY', assetScale: 0 };
+
+const PENDING_FLAGS = {
+  linked: false,
+  pending: true,
+  postPendingTransfer: false,
+  voidPendingTransfer: false,
+};
+
 function setup(
   acc: Account | 'not-found' = DEFAULT,
   opts: {
     transfers?: Transfer[];
     transfersCursor?: string | null;
     history?: BalanceSnapshot[];
+    ledgers?: Ledger[];
   } = {},
 ) {
   return mockFetch({
-    'GET /api/v1/ledgers': { body: [USD] },
+    'GET /api/v1/ledgers': { body: opts.ledgers ?? [USD] },
     [`GET /api/v1/accounts/${ME}`]:
       acc === 'not-found'
         ? { status: 404, body: problemBody('account_not_found', 404) }
@@ -78,17 +94,25 @@ function setup(
 }
 
 /** Waits for the account, its transfers and the ledgers (so amounts are formatted). */
-async function open(): Promise<HTMLElement> {
+async function open(symbol = '$'): Promise<HTMLElement> {
   const { container } = renderApp(<AccountDetail id={ME} />);
   await screen.findByRole('heading', { level: 1, name: 'Alice wallet' });
   await waitFor(() => expect(screen.queryByText(/Loading transfers/)).not.toBeInTheDocument());
-  await waitFor(() => expect(container.textContent).toContain('$'));
+  await waitFor(() => expect(container.textContent).toContain(symbol));
   return container;
 }
 
+function transferTable(): HTMLElement {
+  return screen.getByRole('table', { name: /^Transfers table/ });
+}
+
 function transferRows(): HTMLElement[] {
-  const table = screen.getByRole('table', { name: /Direction is relative to this account/ });
-  return within(table).getAllByRole('row').slice(1);
+  return within(transferTable()).getAllByRole('row').slice(1);
+}
+
+/** Text of each cell of a register row: Date, Ref, Counterparty, Debit, Clr, Credit, Balance. */
+function cells(row: HTMLElement): string[] {
+  return Array.from(row.querySelectorAll('th, td')).map((c) => c.textContent ?? '');
 }
 
 function kv(container: HTMLElement): string[] {
@@ -159,36 +183,154 @@ describe('AccountDetail', () => {
     );
   });
 
-  it('shows transfers with direction relative to this account, in served order', async () => {
+  it('shows the register in served order, amounts in the Debit or Credit column', async () => {
     setup();
     await open();
     const [out, inbound] = transferRows();
-    expect(out).toHaveTextContent('DR');
-    expect(out).toHaveTextContent('Debit (out)');
-    expect(out).toHaveTextContent('−$3.00');
-    expect(out).toHaveTextContent('INV-1');
-    expect(within(out!).getByRole('rowheader')).toHaveTextContent('2');
+    const o = cells(out!);
+    expect(o[1]).toBe('t-out');
+    expect(o[2]).toBe('22222222INV-1');
+    expect(o[3]).toBe('$3.00');
+    expect(o[4]).toBe('●Posted');
+    expect(o[5]).toBe('');
+    expect(o[6]).toBe('$7.00');
+    expect(within(out!).getByRole('rowheader')).toHaveTextContent('t-out');
     expect(within(out!).getByRole('link')).toHaveAttribute('href', `/accounts/${OTHER}`);
     expect(within(out!).getByRole('link')).toHaveTextContent('22222222');
-    expect(inbound).toHaveTextContent('CR');
-    expect(inbound).toHaveTextContent('Credit (in)');
-    expect(inbound).toHaveTextContent('+$10.00');
+    const n = cells(inbound!);
+    expect(n[3]).toBe('');
+    expect(n[5]).toBe('$10.00');
+    expect(n[6]).toBe('$10.00');
     expect(within(inbound!).getByRole('link')).toHaveAttribute('href', `/accounts/${OTHER}`);
   });
 
-  it('conveys direction in words for screen readers, not just the sign', async () => {
-    setup();
+  it('names the counterparty when its account can be loaded', async () => {
+    const http = setup();
+    http.set(`GET /api/v1/accounts/${OTHER}`, {
+      body: account({ id: OTHER, name: 'Bob wallet' }),
+    });
     await open();
-    const [out, inbound] = transferRows();
-    expect(out!.querySelector('td.num .visually-hidden')).toHaveTextContent('minus');
-    expect(inbound!.querySelector('td.num .visually-hidden')).toHaveTextContent('plus');
+    const [out] = transferRows();
+    await waitFor(() => expect(within(out!).getByRole('link')).toHaveTextContent('Bob wallet'));
+    expect(within(out!).getByRole('link')).toHaveAttribute('title', OTHER);
+    // One lookup per distinct counterparty.
+    expect(http.calls.filter((c) => c.path === `/api/v1/accounts/${OTHER}`)).toHaveLength(1);
+  });
+
+  it('walks the running balance back from the current posted balance, skipping holds', async () => {
+    // Current posted: credits 1000 - debits 450 = 550. Newest first.
+    setup(account({ id: ME, creditsPosted: '1000', debitsPosted: '450', debitsPending: '70' }), {
+      transfers: [
+        transfer({
+          id: 'post-1',
+          debitAccountId: ME,
+          creditAccountId: OTHER,
+          amount: '50',
+          flags: { ...PENDING_FLAGS, pending: false, postPendingTransfer: true },
+        }),
+        transfer({
+          id: 'hold-1',
+          debitAccountId: ME,
+          creditAccountId: OTHER,
+          amount: '70',
+          flags: PENDING_FLAGS,
+          pendingStatus: 'PENDING',
+        }),
+        transfer({
+          id: 'hold-0',
+          debitAccountId: ME,
+          creditAccountId: OTHER,
+          amount: '50',
+          flags: PENDING_FLAGS,
+          pendingStatus: 'POSTED',
+        }),
+        transfer({ id: 'out-1', debitAccountId: ME, creditAccountId: OTHER, amount: '400' }),
+        transfer({ id: 'in-1', debitAccountId: OTHER, creditAccountId: ME, amount: '1000' }),
+      ],
+    });
+    await open();
+    const rows = transferRows().map(cells);
+    expect(rows.map((r) => r[6])).toEqual([
+      '$5.50',
+      '—Not posted',
+      '—Not posted',
+      '$6.00',
+      '$10.00',
+    ]);
+    // A hold keeps its amount on its side, but does not move the balance.
+    expect(rows[1]![3]).toBe('$0.70');
+    expect(rows[1]![4]).toBe('◆Pending');
+  });
+
+  it('labels the balance column as derived while older pages are not loaded', async () => {
+    setup(DEFAULT, { transfersCursor: 'next-page' });
+    await open();
+    const table = transferTable();
+    expect(within(table).getByRole('columnheader', { name: 'Derived balance' })).toBeVisible();
+    expect(table.querySelector('caption')).toHaveTextContent(
+      /worked back from the account's current posted balance; older transfers are not loaded/,
+    );
+  });
+
+  it('formats a zero-decimal currency (JPY) in every amount column', async () => {
+    setup(account({ id: ME, ledger: 392, creditsPosted: '120000', debitsPosted: '4500' }), {
+      ledgers: [USD, JPY],
+      transfers: [
+        transfer({
+          id: 'y-out',
+          ledger: 392,
+          debitAccountId: ME,
+          creditAccountId: OTHER,
+          amount: '4500',
+        }),
+        transfer({
+          id: 'y-in',
+          ledger: 392,
+          debitAccountId: OTHER,
+          creditAccountId: ME,
+          amount: '120000',
+        }),
+      ],
+    });
+    await open('¥');
+    const [out, inbound] = transferRows().map(cells);
+    expect(out![3]).toBe('¥4,500');
+    expect(out![6]).toBe('¥115,500');
+    expect(inbound![5]).toBe('¥120,000');
+    expect(inbound![6]).toBe('¥120,000');
+  });
+
+  it('has no accessibility violations with holds, memos and a derived balance', async () => {
+    setup(DEFAULT, {
+      transfersCursor: 'next-page',
+      transfers: [
+        transfer({
+          id: 'h',
+          debitAccountId: ME,
+          creditAccountId: OTHER,
+          flags: PENDING_FLAGS,
+          pendingStatus: 'PENDING',
+          reference: 'HOLD-9',
+        }),
+        OUT,
+        IN,
+      ],
+    });
+    const el = await open();
+    await expectNoA11yViolations(el);
   });
 
   it('has a captioned transfers table with column and row headers', async () => {
     setup();
     await open();
-    const table = screen.getByRole('table', { name: /Direction is relative to this account/ });
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
+    const table = transferTable();
+    expect(table.querySelector('caption')).toHaveTextContent(/Debit = money out/);
+    expect(table).toHaveAccessibleDescription(/Newest first/);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Date (UTC)', 'Ref', 'Counterparty', 'Debit', 'Clr', 'Credit', 'Balance']);
     expect(within(table).getAllByRole('rowheader')).toHaveLength(2);
   });
 
@@ -199,12 +341,7 @@ describe('AccountDetail', () => {
           id: 'p',
           debitAccountId: ME,
           creditAccountId: OTHER,
-          flags: {
-            linked: false,
-            pending: true,
-            postPendingTransfer: false,
-            voidPendingTransfer: false,
-          },
+          flags: PENDING_FLAGS,
           pendingStatus: 'PENDING',
         }),
       ],
@@ -391,5 +528,32 @@ describe('transfer direction helpers', () => {
     expect(directionFor(IN, ME)).toBe('credit');
     expect(counterpartyOf(OUT, ME)).toBe(OTHER);
     expect(counterpartyOf(IN, ME)).toBe(OTHER);
+  });
+});
+
+describe('runningBalances', () => {
+  it('counts plain transfers and posts, not holds or voids', () => {
+    const post = transfer({
+      flags: { ...PENDING_FLAGS, pending: false, postPendingTransfer: true },
+    });
+    const voided = transfer({
+      flags: { ...PENDING_FLAGS, pending: false, voidPendingTransfer: true },
+    });
+    const hold = transfer({ flags: PENDING_FLAGS, pendingStatus: 'POSTED' });
+    expect(movesPostedBalance(OUT)).toBe(true);
+    expect(movesPostedBalance(post)).toBe(true);
+    expect(movesPostedBalance(voided)).toBe(false);
+    expect(movesPostedBalance(hold)).toBe(false);
+  });
+
+  it('is exact beyond Number precision and can go negative', () => {
+    const big = '9223372036854775807';
+    const rows = [
+      transfer({ debitAccountId: OTHER, creditAccountId: ME, amount: big }),
+      transfer({ debitAccountId: ME, creditAccountId: OTHER, amount: '1' }),
+    ];
+    expect(runningBalances(rows, ME, big)).toEqual([big, '0']);
+    expect(runningBalances([OUT], ME, '-5')).toEqual(['-5']);
+    expect(runningBalances([], ME, '0')).toEqual([]);
   });
 });

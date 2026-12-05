@@ -1,10 +1,13 @@
 'use client';
 
+import { DEMO_MODE, resetDemo } from '@/lib/demo';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useFeed } from '@/lib/feed';
 import { useNotices } from '@/lib/notices';
+import { CommandLine } from './CommandLine';
+import { ModeIndicator } from './ModeIndicator';
 import { ReceiptDock } from './Receipt';
 import { ReconLight } from './ReconLight';
 import { Ticker } from './Ticker';
@@ -23,9 +26,9 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 /**
- * The terminal frame: menu and recon light on top, the ticker tape, the page, then the
- * message line and the F-key status bar. The F-key legend is a list of ordinary links;
- * no function keys are captured, so browser shortcuts such as F5 keep working.
+ * The terminal frame: menu, command line, mode indicator and recon light on top, the ticker
+ * tape, the page, then the message line and the F-key status bar. The F-key legend is a list
+ * of ordinary links; no function keys are captured, so browser shortcuts such as F5 keep working.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? '/';
@@ -59,14 +62,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <ul className="menu">
               {NAV.map((n) => (
                 <li key={n.href}>
-                  <Link href={n.href} aria-current={isActive(pathname, n.href) ? 'page' : undefined}>
+                  <Link
+                    href={n.href}
+                    aria-current={isActive(pathname, n.href) ? 'page' : undefined}
+                  >
                     {n.label}
                   </Link>
                 </li>
               ))}
             </ul>
           </nav>
+          <CommandLine />
           <div className="topbar__right">
+            <ModeIndicator />
             <ReconLight />
           </div>
         </header>
@@ -116,16 +124,23 @@ function MessageLine() {
           </p>
         ))}
       </div>
-      {notices.length === 0 ? <p className="msgline__idle" style={{ margin: 0 }}>READY</p> : null}
+      {notices.length === 0 ? (
+        <p className="msgline__idle" style={{ margin: 0 }}>
+          READY
+        </p>
+      ) : null}
     </div>
   );
 }
 
 function StatusBar({ crt, onToggleCrt }: { crt: 'on' | 'off'; onToggleCrt: () => void }) {
   const { status } = useFeed();
-  const label = { connecting: 'Connecting', live: 'Live', reconnecting: 'Reconnecting', closed: 'Offline' }[
-    status
-  ];
+  const label = {
+    connecting: 'Connecting',
+    live: 'Live',
+    reconnecting: 'Reconnecting',
+    closed: 'Offline',
+  }[status];
   return (
     <footer className="statusbar">
       <nav aria-label="Shortcuts">
@@ -148,7 +163,23 @@ function StatusBar({ crt, onToggleCrt }: { crt: 'on' | 'off'; onToggleCrt: () =>
         <button type="button" className="linkish" aria-pressed={crt === 'on'} onClick={onToggleCrt}>
           Screen effect {crt === 'on' ? 'on' : 'off'}
         </button>
-        <span>No real money. Local demo.</span>
+        {DEMO_MODE ? (
+          <>
+            <span>Demo: Northwind Market and its people are fictional. No real money.</span>
+            <button
+              type="button"
+              className="linkish"
+              onClick={() => {
+                resetDemo();
+                window.location.reload();
+              }}
+            >
+              Reset demo data
+            </button>
+          </>
+        ) : (
+          <span>No real money. Local demo.</span>
+        )}
       </div>
     </footer>
   );

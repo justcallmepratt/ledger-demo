@@ -150,3 +150,13 @@ export interface Written<T> {
   value: T;
   replay: boolean;
 }
+
+/** One item of the `POST /transfers/batch` response (API.md). */
+export interface BatchItemResult {
+  index: number;
+  id: string;
+  /** `created`, `exists` or a rejection code such as `exceeds_credits` / `linked_event_failed`. */
+  code: string;
+  transfer: Transfer | null;
+  detail: string | null;
+}

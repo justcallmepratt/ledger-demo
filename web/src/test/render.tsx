@@ -2,6 +2,7 @@ import { render, type RenderResult } from '@testing-library/react';
 import { ActivityFeed } from '@/lib/activity-feed';
 import { FeedProvider } from '@/lib/feed';
 import { LedgerProvider } from '@/lib/ledgers';
+import { ModeProvider } from '@/lib/mode';
 import { NoticeProvider } from '@/lib/notices';
 import { ReceiptProvider } from '@/lib/receipt';
 import { ReconProvider } from '@/lib/recon';
@@ -45,7 +46,9 @@ export function renderApp(ui: React.ReactElement): RenderResult {
               })
             }
           >
-            <ReceiptProvider>{ui}</ReceiptProvider>
+            <ReceiptProvider>
+              <ModeProvider>{ui}</ModeProvider>
+            </ReceiptProvider>
           </FeedProvider>
         </ReconProvider>
       </LedgerProvider>
