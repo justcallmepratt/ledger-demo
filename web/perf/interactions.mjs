@@ -224,10 +224,22 @@ async function navigate(cdp, path) {
   await cdp.send('Page.navigate', { url: BASE + path });
   await loaded;
 }
+// JSON.stringify alone is not safe to splice into evaluated code: escape characters that can
+// end a script or a line in JavaScript (CodeQL js/bad-code-sanitization).
+const CODE_UNSAFE = {
+  '<': '\\u003C',
+  '>': '\\u003E',
+  '/': '\\u002F',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+};
+const toCodeLiteral = (value) =>
+  JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (ch) => CODE_UNSAFE[ch]);
+
 const click = (cdp, spec) =>
   evaluate(
     cdp,
-    `__perf.timed(() => document.querySelector(${JSON.stringify(spec.link)}).click(), () => ${spec.ready})`,
+    `__perf.timed(() => document.querySelector(${toCodeLiteral(spec.link)}).click(), () => ${spec.ready})`,
   );
 
 // ---- scenarios ----------------------------------------------------------------------------
