@@ -16,7 +16,7 @@ exact versions are pinned in `pom.xml` and `pnpm-lock.yaml`.
 | Messaging / streaming | Apache Kafka 4.1, KRaft mode, Spring for Apache Kafka | 4.1 line; no ZooKeeper | Durable ordered log; the same topics feed later projects. Industry-standard (10 of 18 companies incl. job signals; 8 confirmed). Schema Registry (Apicurio or Confluent community) registers both topics, with a dead-letter topic for poison events (planned in Sprint 3 platform PR) | RabbitMQ (no replayable log); Redpanda (compatible, but Apache Kafka is the reference) |
 | Event format | CloudEvents 1.0, structured JSON | Spec 1.0 | Standard envelope with `id` for consumer dedupe. Payload schemas are registered in Schema Registry (JSON Schema, compatibility checks). Portfolio choice | Avro (also registry-backed); ad-hoc JSON |
 | API style | REST, JSON, RFC 9457 problem details, OpenAPI 3 (springdoc), SSE for the live feed | `/api/v1`; breaking changes need `/v2` | Simple for clients; SSE needs no extra infrastructure | GraphQL (not needed for a transactional API); gRPC; WebSocket |
-| Frontend | Angular 22.x, TypeScript, SCSS, pnpm | Latest major that is at least 3 months old | Owner's core frontend stack; strict typing; `bigint` for money. Portfolio choice (Angular is only an accepted or desired skill at Morgan Stanley and Citi, job signals) | React (the most-confirmed fintech frontend; used in project 3) |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, plain CSS, pnpm; amber trading-terminal look (ADR 0009) | Same pinned versions as the owner's other Next.js apps; new majors wait about 3 months | React is the most-confirmed fintech frontend (docs/INDUSTRY_STACKS.md) and the owner runs Next.js 16 elsewhere; strict typing; `bigint` for money | Angular 22 (the v1 dashboard, replaced by ADR 0009) |
 | AI / ML | None in v1 | n/a | The ledger is deterministic by design. The Kafka topic feeds the fraud-scoring project later | n/a |
 | Testing | JUnit 5, jqwik (property tests), AssertJ, Spring Boot test slices, embedded PostgreSQL (`io.zonky.test:embedded-postgres`), embedded Kafka (`spring-kafka-test`, KRaft); web: unit and component tests plus axe | Managed by Spring Boot where possible | Whole suite runs without Docker; property tests prove ledger invariants | H2 (not real PostgreSQL behaviour). Testcontainers for Kafka and PostgreSQL integration tests is added where Docker is available (portfolio choice); the embedded suite stays the default |
 | Coverage | JaCoCo gates: 95% instructions on `ledger-domain`, 90% on `ledger-service` | Gates fail the build | Keeps the money path tested | Sonar (more setup than needed) |
@@ -33,7 +33,7 @@ exact versions are pinned in `pom.xml` and `pnpm-lock.yaml`.
 ## 2. Architecture sketch
 
 ```
-   Angular dashboard  ── REST /api/v1 + SSE ──►  ledger-service (Spring Boot)
+   Next.js dashboard  ── REST /api/v1 + SSE ──►  ledger-service (Spring Boot)
                                                   │
         api (controllers, problem handler)        │
           └─► TransferService / AccountService    │
@@ -72,9 +72,10 @@ balances to prove the books balance.
 - JUnit 5, AssertJ and jqwik: unit and property tests.
 - `io.zonky.test:embedded-postgres` and `spring-kafka-test`: Docker-free integration tests.
 - JaCoCo: coverage gates.
-- Angular, RxJS and Angular CLI: dashboard; pnpm for packages.
+- Next.js, React and `@fontsource` (IBM Plex Mono, VT323): dashboard; pnpm for packages.
+- Vitest, Testing Library and jsdom: web unit and component tests.
 - Planned in Sprint 3 platform PR: OpenTelemetry (Java agent or Micrometer bridge), Apicurio or Confluent Schema Registry client, Testcontainers, Keycloak (OAuth2 resource server), kind, Helm, Terraform with LocalStack.
-- ESLint (angular-eslint) and axe: lint and accessibility checks for the web app.
+- ESLint (`eslint-config-next`) and axe: lint and accessibility checks for the web app.
 
 ## 4. Data sources and external APIs
 
@@ -122,8 +123,8 @@ docker compose up -d            # PostgreSQL 17 + Kafka 4.1 (KRaft)
 set -a; . ./.env; set +a
 cd backend && mvn -pl ledger-service -am spring-boot:run -Dspring-boot.run.profiles=dev
 
-# Dashboard on :4200 (proxies /api to :8080)
-cd web && pnpm install && pnpm start
+# Dashboard on :4200 (Next.js dev server, proxies /api to :8080)
+cd web && pnpm install && pnpm dev
 
 # Tests (no Docker needed: embedded PostgreSQL and Kafka)
 cd backend && mvn -B verify
@@ -154,5 +155,5 @@ What changed and why:
   available. The Docker-free embedded suite stays the default.
 - **Java 25 LTS** is now named as the next upgrade target instead of "too new".
 
-Unchanged: Flyway, transactional outbox, CloudEvents, k6. Angular and Keycloak are portfolio
-choices, not market-standard claims.
+Unchanged: Flyway, transactional outbox, CloudEvents, k6. Keycloak is a portfolio choice, not a
+market-standard claim. The dashboard moved from Angular to Next.js in ADR 0009.

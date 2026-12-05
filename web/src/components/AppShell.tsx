@@ -74,8 +74,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main id="main" className="main" tabIndex={-1}>
           {children}
         </main>
-        <MessageLine />
-        <StatusBar crt={crt} onToggleCrt={toggleCrt} />
+        {/* Sticky, so it never moves when a page's content loads (no layout shift). */}
+        <div className="dock">
+          <MessageLine />
+          <StatusBar crt={crt} onToggleCrt={toggleCrt} />
+        </div>
       </div>
       <ReceiptDock />
     </>

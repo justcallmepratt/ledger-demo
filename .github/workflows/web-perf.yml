@@ -38,11 +38,12 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # Production build: the Angular budgets in angular.json fail the build when exceeded.
+      # Production build (next build). Page weight is asserted by Lighthouse CI below.
       - name: Build
         run: pnpm build
 
-      # 5 runs x 4 URLs x desktop and mobile against perf/mock-server.mjs (deterministic data);
+      # 5 runs x 4 URLs x desktop and mobile against next start behind perf/mock-server.mjs
+      # (deterministic data, compressed like a CDN; perf/serve.mjs starts both);
       # assertions live in perf/thresholds.cjs.
       - name: Lighthouse CI
         run: node perf/run-lhci.mjs | tee lhci-summary.txt
@@ -52,8 +53,8 @@ jobs:
       - name: Interaction metrics
         if: always()
         run: |
-          node perf/mock-server.mjs > /dev/null &
-          sleep 2
+          node perf/serve.mjs > serve.log 2>&1 &
+          for _ in $(seq 1 60); do grep -q 'mock-server: http' serve.log && break; sleep 1; done
           node perf/interactions.mjs --nav-cycles 15 --load-more-runs 3 --out interactions.json
           kill %1
 

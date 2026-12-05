@@ -1,19 +1,17 @@
 #!/usr/bin/env node
-// Deterministic mock of the ledger-core API (docs/API.md) plus a static host for the production
-// build, for performance runs only. Node built-ins only; no dependencies.
+// Deterministic mock of the ledger-core API (docs/API.md) in front of the production Next.js
+// server, for performance runs only. Node built-ins only; no dependencies.
 //
-//   node perf/mock-server.mjs [--port 4300] [--dist dist/web/browser]
+//   node perf/mock-server.mjs [--port 4300] [--upstream http://127.0.0.1:4302]
+//
+// /api/v1/* is answered here. Everything else is proxied to `next start` (perf/serve.mjs starts
+// both) and compressed here, the way a CDN in front of the app would.
 //
 // Realistic volumes, all derived from a seeded PRNG so every run sees identical data:
 //   500 accounts (keyset-paged), 2,000 activity items, 200 transfers per account,
 //   an SSE stream emitting ~20 events/s (override per connection with ?rate=N&count=M).
-// Static files are served the way a production host would: brotli/gzip, immutable cache headers
-// for hashed assets, SPA fallback to index.html.
-import { createServer } from 'node:http';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
 import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib';
-import { extname, join, normalize, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -21,8 +19,7 @@ const opt = (name, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 const PORT = Number(opt('port', process.env.PORT ?? 4300));
-const HERE = fileURLToPath(new URL('.', import.meta.url));
-const DIST = resolve(opt('dist', join(HERE, '..', 'dist', 'web', 'browser')));
+const UPSTREAM = new URL(opt('upstream', process.env.PERF_UPSTREAM ?? 'http://127.0.0.1:4302'));
 const API = '/api/v1';
 const DEFAULT_RATE = 20; // SSE events per second
 
@@ -261,80 +258,63 @@ function api(req, res, url) {
   return problem(res, 404, 'not_found', 'Not found');
 }
 
-// ---- static host --------------------------------------------------------------------------
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ico': 'image/x-icon',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.json': 'application/json',
-  '.txt': 'text/plain; charset=utf-8',
-};
-const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt', '.ico']);
-const fileCache = new Map();
-function load(file) {
-  const st = statSync(file);
-  const hit = fileCache.get(file);
-  if (hit && hit.mtime === st.mtimeMs) return hit;
-  const raw = readFileSync(file);
-  const ext = extname(file);
-  const entry = { mtime: st.mtimeMs, raw, type: TYPES[ext] ?? 'application/octet-stream' };
-  if (COMPRESSIBLE.has(ext)) {
-    entry.br = brotliCompressSync(raw, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } });
-    entry.gz = gzipSync(raw, { level: 9 });
-  }
-  fileCache.set(file, entry);
-  return entry;
-}
-function serveStatic(req, res, url) {
-  let rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
-  if (rel.startsWith('..')) return json(res, 400, { error: 'bad path' });
-  let file = join(DIST, rel);
-  const isAsset = existsSync(file) && statSync(file).isFile();
-  if (!isAsset) {
-    if (extname(rel)) return json(res, 404, { error: 'not found' });
-    file = join(DIST, 'index.html'); // SPA fallback
-  }
-  const entry = load(file);
-  const hashed = /[-.][A-Za-z0-9_]{8}\.(js|css|woff2?)$/.test(file) && file.includes(DIST);
-  const accept = String(req.headers['accept-encoding'] ?? '');
-  const headers = {
-    'content-type': entry.type,
-    'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
-    vary: 'Accept-Encoding',
-  };
-  let body = entry.raw;
-  if (entry.br && /\bbr\b/.test(accept)) {
-    body = entry.br;
-    headers['content-encoding'] = 'br';
-  } else if (entry.gz && /\bgzip\b/.test(accept)) {
-    body = entry.gz;
-    headers['content-encoding'] = 'gzip';
-  }
-  headers['content-length'] = body.length;
-  res.writeHead(200, headers);
-  res.end(req.method === 'HEAD' ? undefined : body);
+// ---- edge in front of next start ------------------------------------------------------------
+const COMPRESSIBLE = /^(text\/|application\/(javascript|json|xml)|image\/svg)/;
+const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'content-encoding']);
+
+/** Proxies to Next.js, buffering the body so it can be brotli/gzip compressed like a CDN would. */
+function proxy(req, res) {
+  const up = httpRequest(
+    {
+      hostname: UPSTREAM.hostname,
+      port: UPSTREAM.port,
+      path: req.url,
+      method: req.method,
+      headers: { ...req.headers, host: UPSTREAM.host, 'accept-encoding': 'identity' },
+    },
+    (upRes) => {
+      const chunks = [];
+      upRes.on('data', (c) => chunks.push(c));
+      upRes.on('end', () => {
+        let body = Buffer.concat(chunks);
+        const headers = {};
+        for (const [k, v] of Object.entries(upRes.headers)) if (!HOP.has(k)) headers[k] = v;
+        const type = String(upRes.headers['content-type'] ?? '');
+        const accept = String(req.headers['accept-encoding'] ?? '');
+        if (COMPRESSIBLE.test(type) && body.length > 1024) {
+          if (/\bbr\b/.test(accept)) {
+            body = brotliCompressSync(body, { params: { [zc.BROTLI_PARAM_QUALITY]: 5 } });
+            headers['content-encoding'] = 'br';
+          } else if (/\bgzip\b/.test(accept)) {
+            body = gzipSync(body, { level: 6 });
+            headers['content-encoding'] = 'gzip';
+          }
+          headers.vary = 'Accept-Encoding';
+        }
+        headers['content-length'] = body.length;
+        res.writeHead(upRes.statusCode ?? 502, headers);
+        res.end(req.method === 'HEAD' ? undefined : body);
+      });
+    },
+  );
+  up.on('error', (e) => {
+    res.writeHead(502, { 'content-type': 'text/plain' });
+    res.end(`upstream error: ${e.message}`);
+  });
+  req.pipe(up);
 }
 
-if (!existsSync(join(DIST, 'index.html'))) {
-  console.error(`mock-server: ${DIST}/index.html not found; run "pnpm build" first`);
-  process.exit(1);
-}
 const server = createServer((req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname.startsWith(`${API}/`)) return api(req, res, url);
-    return serveStatic(req, res, url);
+    return proxy(req, res);
   } catch (e) {
     res.writeHead(500).end(String(e));
   }
 });
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`mock-server: http://127.0.0.1:${PORT}  (dist ${DIST}, ${ACCOUNT_COUNT} accounts, ${HISTORY.length} activity items, SSE ${DEFAULT_RATE}/s)`);
+  console.log(`mock-server: http://127.0.0.1:${PORT}  (upstream ${UPSTREAM.origin}, ${ACCOUNT_COUNT} accounts, ${HISTORY.length} activity items, SSE ${DEFAULT_RATE}/s)`);
   console.log(`first account: ${accounts[0].id}`);
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));

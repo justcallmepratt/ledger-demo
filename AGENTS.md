@@ -1,7 +1,7 @@
 # Agent instructions
 
-`ledger-core` is a double-entry ledger with a payments API, a Kafka change feed and an
-Angular dashboard. It is project 1 of the owner's Fintech Projects Wiki and a public
+`ledger-core` is a double-entry ledger with a payments API, a Kafka change feed and a
+Next.js dashboard. It is project 1 of the owner's Fintech Projects Wiki and a public
 portfolio piece. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the design and
 [docs/API.md](docs/API.md) is the HTTP and event contract. Both are binding: if code
 and docs disagree, fix the code or update the doc in the same change, never leave them
@@ -13,7 +13,7 @@ out of step.
 |------|------|-------|
 | `backend/ledger-domain/` | Pure domain model and rules. No Spring, no I/O | Java 21 |
 | `backend/ledger-service/` | The API, persistence, outbox, Kafka, jobs | Spring Boot 4.1.2, Maven |
-| `web/` | Dashboard | Angular (latest major at least 3 months old), pnpm |
+| `web/` | Dashboard | Next.js 16 App Router, React 19, TypeScript, pnpm |
 | `docs/` | Architecture, ADRs, API contract | Markdown |
 
 ## Checks
@@ -47,15 +47,16 @@ pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
   names only; compose fails fast if a required variable is unset.
 - **Time:** store and compare in UTC (`timestamptz`, `Instant`). Inject a `Clock`; never
   call `Instant.now()` directly in business code.
-- **Design:** the web app follows the owner's CP2077 design system (tokens in
-  `web/src/styles/_tokens.scss`, taken from the personal site) and WCAG 2.1 AA.
+- **Design:** the web app uses the amber trading-terminal look (ADR 0009; tokens in
+  `web/src/app/globals.css`, contrast asserted in `web/src/app/theme.test.ts`) and WCAG 2.1 AA.
+  Status is always a glyph and a word, never colour alone; effects respect reduced motion.
 
 ## Agent harness (ECC)
 
 Coding agents working in this repo follow the matching ECC (Everything Claude Code) skills
 and reviewer agents for every implementation task: `springboot-patterns`,
 `springboot-tdd`, `springboot-verification`, `springboot-security`,
-`java-coding-standards`, `postgres-patterns`, `api-design`, `angular-developer`,
+`java-coding-standards`, `postgres-patterns`, `api-design`, `frontend-patterns`, `react-best-practices`,
 `security-review`, and `benchmark-methodology` / `benchmark-optimization-loop` for
 performance work. Before a change is pushed, review it as `java-reviewer` /
 `typescript-reviewer`, `database-reviewer` and `security-reviewer` would. ECC files are

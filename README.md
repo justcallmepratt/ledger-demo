@@ -1,7 +1,7 @@
 # ledger-core
 
-A double-entry ledger and payments API with a Kafka change feed and an Angular
-dashboard. Built with Java 21, Spring Boot, PostgreSQL, Kafka and Angular.
+A double-entry ledger and payments API with a Kafka change feed and a 1990s
+amber trading-terminal dashboard. Built with Java 21, Spring Boot, PostgreSQL, Kafka and Next.js.
 
 The design follows [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle)'s
 accounting model (four balance counters per account, client-chosen ids as idempotency
@@ -30,7 +30,7 @@ flags), re-implemented on PostgreSQL with a transactional outbox to Kafka.
 | Path | What |
 |---|---|
 | [`backend/`](backend/) | Maven multi-module: `ledger-domain` (pure rules) and `ledger-service` (Spring Boot API) |
-| [`web/`](web/) | Angular dashboard |
+| [`web/`](web/) | Next.js dashboard (amber trading terminal) |
 | [`docs/BRD.md`](docs/BRD.md) | Business requirements: problem, objectives, scope, requirements, risks |
 | [`docs/MVP.md`](docs/MVP.md) | MVP definition: press release, FAQ, hypotheses, scope, exit criteria |
 | [`docs/BUSINESS_PLAN.md`](docs/BUSINESS_PLAN.md) | Hypothetical business plan: market, competitors, pricing, projections |
@@ -54,8 +54,8 @@ docker compose up -d            # PostgreSQL 17 + Kafka (KRaft)
 set -a; . ./.env; set +a
 cd backend && mvn -pl ledger-service -am spring-boot:run -Dspring-boot.run.profiles=dev
 
-# Dashboard on :4200 (proxies /api to :8080)
-cd web && pnpm install && pnpm start
+# Dashboard on :4200 (Next.js dev server, proxies /api to :8080)
+cd web && pnpm install && pnpm dev
 ```
 
 - API docs: <http://localhost:8080/swagger-ui.html>
@@ -77,5 +77,6 @@ public deployment (see [SECURITY.md](SECURITY.md)).
 
 ## Credits
 
-The dashboard's visual style is inspired by the Cyberpunk 2077 user interface. It is an
-unofficial fan design and is not affiliated with CD PROJEKT RED.
+The dashboard's look is an original take on 1990s amber trading terminals and dot-matrix
+printers; it copies no specific product. Fonts: IBM Plex Mono and VT323 (SIL Open Font
+License), self-hosted through `@fontsource`.

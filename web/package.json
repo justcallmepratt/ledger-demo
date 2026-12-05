@@ -14,7 +14,7 @@
     "test": "vitest run",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
-    "perf:server": "node perf/mock-server.mjs",
+    "perf:server": "node perf/serve.mjs",
     "perf:lhci": "node perf/run-lhci.mjs",
     "perf:interactions": "node perf/interactions.mjs",
     "perf:summary": "node perf/summarize-lhci.mjs"

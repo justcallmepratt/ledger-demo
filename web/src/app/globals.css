@@ -137,7 +137,7 @@ a:hover {
 .crt {
   position: relative;
   display: grid;
-  grid-template-rows: auto auto 1fr auto auto;
+  grid-template-rows: auto auto 1fr auto;
   margin: var(--space-2);
   min-height: calc(100vh - 2 * var(--space-2));
   border: 2px solid var(--line);
@@ -764,6 +764,13 @@ fieldset {
 
 /* ── Bottom: message line and F-key status bar ──────────────────────────── */
 
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: var(--panel);
+}
+
 .msgline {
   display: flex;
   flex-direction: column;
@@ -879,7 +886,7 @@ kbd {
 .receipt-dock {
   position: fixed;
   right: var(--space-4);
-  bottom: var(--space-4);
+  bottom: 6rem;
   z-index: var(--z-receipt);
   width: min(22rem, calc(100vw - 2 * var(--space-4)));
 }

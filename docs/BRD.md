@@ -75,7 +75,7 @@ payments employer actually runs: Java, Spring, PostgreSQL and Kafka.
 - Transactional outbox, Kafka publishing (CloudEvents 1.0) and an in-app projector.
 - Reconciliation job and endpoint; pending-expiry job.
 - REST API with RFC 9457 errors, OpenAPI docs and an SSE activity stream.
-- Angular dashboard: accounts, transfers, pending, live activity.
+- Next.js dashboard (amber trading-terminal look, ADR 0009): accounts, transfers, pending, live activity.
 - Local use only: Docker Compose for PostgreSQL and Kafka, GitHub Actions CI.
 
 **Out of scope (v1)**
@@ -161,7 +161,7 @@ payments employer actually runs: Java, Spring, PostgreSQL and Kafka.
 - The Maven Central mirror may be unreachable in the authoring workspace; CI is the
   authoritative build.
 - Public repository: no emails, phone numbers or secrets in code, docs or test data.
-- The Angular dashboard depends on the frozen API contract in API.md.
+- The dashboard depends on the frozen API contract in API.md.
 
 ## 10. Risks
 
@@ -170,7 +170,7 @@ payments employer actually runs: Java, Spring, PostgreSQL and Kafka.
 | Balance corruption from a concurrency bug | Medium | High | Ordered locking, concurrency tests, property tests, reconciliation job |
 | Backend cannot be compiled in the authoring workspace | High | Medium | CI is the compiler; Sprint 3 item 3.1 reserved for first-run fixes |
 | Contract drift between backend and web built in parallel | Medium | Medium | Single API.md; architect reviews both against it |
-| Spring Boot 4 / Angular 22 API differences | Medium | Medium | Copy patterns from the owner's working repos; read framework docs |
+| Spring Boot 4 / Next.js 16 API differences | Medium | Medium | Copy patterns from the owner's working repos; read framework docs |
 | Duplicate or lost Kafka events | Low | High | Transactional outbox, idempotent producer with `acks=all`, consumers dedupe on CloudEvents id |
 | Scope creep (FX, n-leg entries, auth) | Medium | Medium | Out-of-scope list above; ADR required to change frozen design |
 | Public exposure of the unauthenticated API | Low | High | Bind to localhost; documented in SECURITY.md; auth is a gate before any deployment |

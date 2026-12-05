@@ -50,8 +50,9 @@ updates:
       default-days: 3
       semver-major-days: 90
     groups:
-      angular:
-        patterns: ["@angular/*", "@angular-devkit/*", "angular-eslint", "@angular-eslint/*"]
+      # Next.js and React move together; eslint-config-next is pinned to the same Next version.
+      next-react:
+        patterns: ["next", "eslint-config-next", "react", "react-dom", "@types/react", "@types/react-dom"]
       minor-and-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]

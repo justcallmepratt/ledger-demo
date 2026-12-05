@@ -1,4 +1,4 @@
-// Lighthouse CI config for the production build, served by perf/mock-server.mjs (same origin,
+// Lighthouse CI config for the production build: next start behind perf/mock-server.mjs (same origin,
 // deterministic API data, SSE stream at ~20 events/s).
 //   LH_PRESET=desktop|mobile  (default desktop)
 //   LH_ASSERT=0               skip assertions (used to take a baseline)
@@ -12,7 +12,7 @@ module.exports = {
   ci: {
     collect: {
       numberOfRuns: 5,
-      startServerCommand: `node perf/mock-server.mjs --port ${PORT}`,
+      startServerCommand: `node perf/serve.mjs --port ${PORT}`,
       startServerReadyPattern: 'mock-server: http',
       startServerReadyTimeout: 30000,
       url: ['/', `/accounts/${ACCOUNT_ID}`, '/transfers/new', '/activity'].map(

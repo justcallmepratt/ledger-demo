@@ -37,7 +37,7 @@ always build everything, and a run on `main` is never cancelled by a newer push.
 ### Dependabot rules
 
 [`dependabot.yml`](../.github/dependabot.yml) groups updates (`actions`, `spring-boot`,
-`angular`, `minor-and-patch`, `compose-images`), waits 3 days (7 for images) before
+`next-react`, `minor-and-patch`, `compose-images`), waits 3 days (7 for images) before
 proposing a minor or patch, and 90 days before proposing a new major, which is the
 "new majors wait about three months" rule in [AGENTS.md](../AGENTS.md). Major bumps of
 `postgres` and `apache/kafka` are ignored entirely: they are deliberate migrations.
