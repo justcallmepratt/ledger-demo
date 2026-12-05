@@ -1,0 +1,60 @@
+.mode {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-data);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The mode word, boxed like a spreadsheet's status cell. */
+.cell {
+  display: inline-block;
+  min-width: 5ch;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--amber);
+  background: var(--bg);
+  color: var(--amber);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.cell[data-mode='WAIT'] {
+  border-style: dashed;
+  color: var(--data);
+}
+
+.cell[data-mode='EDIT'] {
+  background: var(--amber);
+  color: var(--bg);
+}
+
+.cell[data-mode='ERR'] {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--bg);
+}
+
+.flag {
+  color: var(--label);
+  white-space: nowrap;
+}
+
+.flag[data-on='true'],
+.flag[data-state='balanced'] {
+  color: var(--good);
+}
+
+.flag[data-state='mismatch'] {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+@media (forced-colors: active) {
+  .cell {
+    border: 1px solid CanvasText;
+  }
+}

@@ -31,7 +31,7 @@ transactions; linked single-leg transfers cover the same cases with simpler inva
 ## Components
 
 ```
-            ┌──────────── web (Angular) ────────────┐
+            ┌──────────── web (Next.js) ────────────┐
             │ dashboard · accounts · transfers ·    │
             │ pending · live activity (SSE)         │
             └──────────────┬────────────────────────┘
@@ -176,3 +176,5 @@ before any public deployment.
 7. **Spring Boot 4.1.2** (not 4.2.0, released this month) per the three-month rule for new lines.
 8. **No deployment in v1**: deploy in phase 2, after authentication and rate limiting.
    See [docs/decisions/0008-defer-deployment-to-phase-2.md](decisions/0008-defer-deployment-to-phase-2.md).
+9. **Next.js dashboard, amber trading-terminal look** instead of Angular and the HUD theme.
+   See [docs/decisions/0009-nextjs-dashboard-amber-terminal.md](decisions/0009-nextjs-dashboard-amber-terminal.md).

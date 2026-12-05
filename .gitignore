@@ -4,10 +4,10 @@ target/
 *.log
 .mvn/wrapper/maven-wrapper.jar
 
-# Node / Angular
+# Node / Next.js
 node_modules/
 web/dist/
-web/.angular/
+web/.next/
 coverage/
 
 # IDE / OS

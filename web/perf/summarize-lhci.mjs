@@ -28,10 +28,15 @@ const rows = [];
 for (const preset of presets) {
   const dir = join('.lighthouseci', `reports-${preset}`);
   if (!existsSync(dir)) continue;
-  const lhrs = readdirSync(dir).filter((f) => /\.report\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
+  const lhrs = readdirSync(dir)
+    .filter((f) => /\.report\.json$/.test(f))
+    .map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
   const byUrl = new Map();
   for (const l of lhrs) {
-    const path = new URL(l.finalDisplayedUrl ?? l.finalUrl).pathname.replace(/^\/accounts\/[^/]+$/, '/accounts/:id');
+    const path = new URL(l.finalDisplayedUrl ?? l.finalUrl).pathname.replace(
+      /^\/accounts\/[^/]+$/,
+      '/accounts/:id',
+    );
     byUrl.set(path, [...(byUrl.get(path) ?? []), l]);
   }
   for (const [path, runs] of [...byUrl].sort()) {

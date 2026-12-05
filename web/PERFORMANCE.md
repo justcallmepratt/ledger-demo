@@ -1,32 +1,39 @@
 # Web performance
 
-Production build of the dashboard, served by `perf/mock-server.mjs` (deterministic data: 500
+> **Re-baseline needed.** The numbers below were measured on the Angular build. The dashboard is
+> now Next.js (ADR 0009); `perf/thresholds.cjs` keeps the old limits until a new baseline is
+> taken with `pnpm build && pnpm perf:lhci`. The harness now runs `next start` behind
+> `perf/mock-server.mjs` (`perf/serve.mjs` starts both); the mock compresses responses like a
+> CDN. The bottom dock is sticky so it never shifts when content loads (the lesson from
+> hypothesis 1 below).
+
+Production build of the dashboard behind `perf/mock-server.mjs` (deterministic data: 500
 accounts paged by 50, 2,000 activity items, SSE at about 20 events/s, gzip/brotli like a real host).
 Chrome 153 headless, Lighthouse 13 via `@lhci/cli` 0.16.1, 2 vCPU box.
 
 ## Method
 
-| What | How |
-|---|---|
-| Lighthouse | `pnpm build && pnpm perf:lhci` (5 runs x `/`, `/accounts/:id`, `/transfers/new`, `/activity`, desktop and mobile presets, simulated throttling). Reported as median / worst run. TBT is the INP proxy. |
+| What         | How                                                                                                                                                                                                                                                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lighthouse   | `pnpm build && pnpm perf:lhci` (5 runs x `/`, `/accounts/:id`, `/transfers/new`, `/activity`, desktop and mobile presets, simulated throttling). Reported as median / worst run. TBT is the INP proxy.                                                                       |
 | Interactions | `pnpm perf:interactions` (Chrome DevTools Protocol over Node's built-in WebSocket, no extra dependency): p95 of route navigation, SSE event to row painted (1,000 events at 20/s), and "Load more" (50 rows). Time is click or event arrival until the next completed frame. |
-| Assertions | `perf/thresholds.cjs` (per URL, median run), enforced by `.github/workflows/web-perf.yml`; Angular budgets in `angular.json`. |
+| Assertions   | `perf/thresholds.cjs` (per URL, median run), enforced by `.github/workflows/web-perf.yml`.                                                                                                                                                                                   |
 
 Interaction metrics move by about +/-30% between identical runs on this box, so they are reported
 but not gated.
 
 ## Baseline vs final (median / worst run)
 
-| Preset | URL | Score | CLS | LCP ms | TBT ms | kB |
-|---|---|---|---|---|---|---|
-| desktop | `/` | 75 / 74 -> **82 / 80** | 1.344 / 1.394 -> **0.363 / 0.371** | 726 -> 725 | 13 -> 13 | 211 |
-| desktop | `/accounts/:id` | 75 / 75 -> **97 / 96** | 0.967 -> **0.108** | 711 -> 706 | 16 -> 22 | 173 |
-| desktop | `/activity` | 75 / 75 -> 76 / 75 | 1.807 -> **0.865** | 679 -> 671 | 8 -> 10 | 185 |
-| desktop | `/transfers/new` | 100 / 100 | 0.001 | 689 -> 676 | 21 -> 18 | 203 |
-| mobile | `/` | 65 / 61 -> **82 / 79** | 0.353 -> **0.092** | 3124 -> 3122 | 495 -> 421 | 210 |
-| mobile | `/accounts/:id` | 88 / 80 -> 89 / 87 | 0.066 -> **0.002** | 2883 -> 2852 | 299 -> 308 | 173 |
-| mobile | `/activity` | 72 / 64 -> 65 / 58 | 1.996 -> 1.886 | 632 -> 2854 * | 203 -> 272 | 185 |
-| mobile | `/transfers/new` | 85 / 82 -> 82 / 77 | 0.077 -> **0.002** | 623 -> 3063 * | 563 -> 469 | 209 |
+| Preset  | URL              | Score                  | CLS                                | LCP ms        | TBT ms     | kB  |
+| ------- | ---------------- | ---------------------- | ---------------------------------- | ------------- | ---------- | --- |
+| desktop | `/`              | 75 / 74 -> **82 / 80** | 1.344 / 1.394 -> **0.363 / 0.371** | 726 -> 725    | 13 -> 13   | 211 |
+| desktop | `/accounts/:id`  | 75 / 75 -> **97 / 96** | 0.967 -> **0.108**                 | 711 -> 706    | 16 -> 22   | 173 |
+| desktop | `/activity`      | 75 / 75 -> 76 / 75     | 1.807 -> **0.865**                 | 679 -> 671    | 8 -> 10    | 185 |
+| desktop | `/transfers/new` | 100 / 100              | 0.001                              | 689 -> 676    | 21 -> 18   | 203 |
+| mobile  | `/`              | 65 / 61 -> **82 / 79** | 0.353 -> **0.092**                 | 3124 -> 3122  | 495 -> 421 | 210 |
+| mobile  | `/accounts/:id`  | 88 / 80 -> 89 / 87     | 0.066 -> **0.002**                 | 2883 -> 2852  | 299 -> 308 | 173 |
+| mobile  | `/activity`      | 72 / 64 -> 65 / 58     | 1.996 -> 1.886                     | 632 -> 2854 * | 203 -> 272 | 185 |
+| mobile  | `/transfers/new` | 85 / 82 -> 82 / 77     | 0.077 -> **0.002**                 | 623 -> 3063 * | 563 -> 469 | 209 |
 
 \* The baseline LCP was the footer: before the route chunk rendered, the footer sat in the viewport
 and counted as the largest paint at about 620 ms. With the footer below the fold the LCP is the real
@@ -57,9 +64,8 @@ local baseline; the runner meets them with room, except mobile `/activity` CLS (
 
 ## Budgets
 
-`angular.json` (production): initial 320 kB warn / 360 kB error (now 293 kB), all scripts 440 / 500 kB,
-per lazy route bundle (dashboard 21/25, transfer-form 15/18, pending 12/15, account-detail 12/15,
-activity 4/6, not-found 2/4 kB), component styles 4 / 8 kB. LHCI thresholds are in `perf/thresholds.cjs`,
+The Angular per-bundle budgets went with `angular.json` (ADR 0009). Page weight is now held by the
+Lighthouse `total-byte-weight` assertion (300 kB per page). LHCI thresholds are in `perf/thresholds.cjs`,
 set 20-30% above the measured medians, so they hold today's numbers rather than the 0.95 target.
 
 ## Next steps

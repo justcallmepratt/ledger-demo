@@ -1,0 +1,105 @@
+/* Grows to fill the topbar row; below ~18rem free it wraps onto its own row. */
+.wrap {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 40rem;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.label {
+  color: var(--label);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.label::after {
+  content: ' >';
+  color: var(--amber);
+}
+
+.input {
+  flex: 1 1 10rem;
+  width: auto;
+  min-width: 0;
+  text-transform: uppercase;
+  caret-color: var(--amber);
+}
+
+.list {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  color: var(--data);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.option[aria-selected='true'] {
+  background: var(--amber);
+  color: var(--bg);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.option[aria-selected='true']::before {
+  content: '▶';
+}
+
+.option:hover {
+  background: var(--raise);
+}
+
+.option[aria-selected='true']:hover {
+  background: var(--amber);
+}
+
+.id {
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.help {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 0.8125rem;
+}
+
+.helpList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+}
+
+.helpRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.helpRow dt {
+  min-width: 18ch;
+  color: var(--amber);
+}
+
+.helpRow dd {
+  margin: 0;
+  color: var(--data);
+}

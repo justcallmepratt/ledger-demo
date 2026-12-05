@@ -1,0 +1,60 @@
+/*
+ * Transfer history as a cheque register: alternating row tint, a ruled amount block
+ * (Debit | Clr | Credit | Balance) and a memo line under the counterparty.
+ */
+
+.register tbody tr:nth-child(even) {
+  background: var(--raise);
+}
+
+.register tbody tr:hover {
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+
+table.register thead th {
+  border-bottom: 2px solid var(--line);
+}
+
+.date {
+  white-space: nowrap;
+  color: var(--label);
+}
+
+.register .ref {
+  font-family: var(--font-data);
+  font-weight: 400;
+  color: var(--data);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: inherit;
+  border-bottom: 1px solid #2a1f0c;
+}
+
+.memo {
+  display: block;
+  color: var(--label);
+  font-size: 0.75rem;
+}
+
+.debit,
+.credit {
+  min-width: 9ch;
+}
+
+.debit {
+  border-left: 1px solid var(--line);
+}
+
+.credit {
+  border-right: 1px solid var(--line);
+}
+
+.balance {
+  color: var(--amber);
+}
+
+.unposted .balance,
+.unposted .debit,
+.unposted .credit {
+  color: var(--label);
+}

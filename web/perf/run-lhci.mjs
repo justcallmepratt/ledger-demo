@@ -6,10 +6,14 @@ import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 
 const args = process.argv.slice(2);
-const presets = (args.includes('--presets') ? args[args.indexOf('--presets') + 1] : 'desktop,mobile').split(',');
+const presets = (
+  args.includes('--presets') ? args[args.indexOf('--presets') + 1] : 'desktop,mobile'
+).split(',');
 const assert = !args.includes('--no-assert');
-const run = (cmd, a, env = {}) => spawnSync(cmd, a, { stdio: 'inherit', env: { ...process.env, ...env } }).status ?? 1;
-const lhci = (sub, env) => run('pnpm', ['exec', 'lhci', sub, '--config=perf/lighthouserc.cjs'], env);
+const run = (cmd, a, env = {}) =>
+  spawnSync(cmd, a, { stdio: 'inherit', env: { ...process.env, ...env } }).status ?? 1;
+const lhci = (sub, env) =>
+  run('pnpm', ['exec', 'lhci', sub, '--config=perf/lighthouserc.cjs'], env);
 
 rmSync('.lighthouseci', { recursive: true, force: true });
 let failed = false;

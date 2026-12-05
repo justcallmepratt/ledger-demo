@@ -1,0 +1,33 @@
+/* T-account section of the dot-matrix receipt. Ink on paper, like the rest of the receipt. */
+
+.taccounts {
+  margin: var(--space-2) 0 0;
+}
+
+.art {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  gap: var(--space-2) var(--space-3);
+}
+
+.t {
+  margin: 0;
+  color: var(--panel);
+  font-family: var(--font-data);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
+.caption {
+  margin: var(--space-2) 0 0;
+  color: var(--panel);
+  font-family: var(--font-data);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

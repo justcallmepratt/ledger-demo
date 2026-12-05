@@ -1,0 +1,85 @@
+/* Basket job log: a batch job's printout, kept as a real table. */
+
+.job {
+  display: grid;
+  gap: var(--space-2);
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.banner {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--amber);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: pre-wrap;
+}
+
+.ended {
+  color: var(--good);
+}
+
+.failed {
+  color: var(--data);
+}
+
+.log {
+  font-variant-numeric: tabular-nums;
+}
+
+.log td,
+.log th {
+  vertical-align: baseline;
+}
+
+.line,
+.rc {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.line {
+  color: var(--label);
+  text-align: start;
+}
+
+.rc {
+  color: var(--amber);
+}
+
+.code {
+  margin-inline-end: var(--space-2);
+}
+
+.message {
+  display: block;
+  color: var(--label);
+  font-size: 0.8125rem;
+}
+
+.route {
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+/* The line whose own rejection stopped the chain: reverse video, like other ✕ states. */
+.culprit,
+.culprit td,
+.culprit th {
+  background: var(--bad);
+  color: var(--bg);
+}
+
+.culprit .line,
+.culprit .rc,
+.culprit .message,
+.culprit .code {
+  color: var(--bg);
+}
+
+.culprit :global(.tag--bad) {
+  border-color: var(--bg);
+}
